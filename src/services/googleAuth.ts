@@ -29,18 +29,25 @@ provider.setCustomParameters({
 let cachedAccessToken: string | null = null;
 let isSigningIn = false;
 
+// Mantém o token do Google Drive entre recarregamentos (válido ~1h, igual ao do Google)
+const TOKEN_KEY = 'fnotas_gtoken';
+const salvarToken = (t: string | null) => {
+  try { t ? localStorage.setItem(TOKEN_KEY, JSON.stringify({ t, exp: Date.now() + 55 * 60 * 1000 })) : localStorage.removeItem(TOKEN_KEY); } catch {}
+};
+const lerToken = (): string | null => {
+  try { const v = JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null'); return v && v.exp > Date.now() ? v.t : null; } catch { return null; }
+};
+
 export const initAuth = (
-  onAuthSuccess?: (user: User, token: string) => void,
+  onAuthSuccess?: (user: User, token: string | null) => void,
   onAuthFailure?: () => void
 ) => {
   return onAuthStateChanged(auth, async (user: User | null) => {
     if (user) {
-      if (cachedAccessToken) {
-        if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken);
-      } else if (!isSigningIn) {
-        // Token expira ou reabriu a página; aguardamos nova autenticação ou login interativo
-        if (onAuthFailure) onAuthFailure();
-      }
+      if (isSigningIn) return;
+      // Usuário continua logado após F5; o token do Drive é reaproveitado se ainda válido
+      cachedAccessToken = cachedAccessToken || lerToken();
+      if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken);
     } else {
       cachedAccessToken = null;
       if (onAuthFailure) onAuthFailure();
@@ -59,6 +66,7 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
     }
 
     cachedAccessToken = credential.accessToken;
+    salvarToken(cachedAccessToken);
     return { user: result.user, accessToken: cachedAccessToken };
   } catch (error: any) {
     console.error('Erro no login do Google:', error);
@@ -69,14 +77,16 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
 };
 
 export const getAccessToken = async (): Promise<string | null> => {
-  return cachedAccessToken;
+  return lerToken() || null;
 };
 
 export const setCachedAccessToken = (token: string | null) => {
   cachedAccessToken = token;
+  if (!token) salvarToken(null);
 };
 
 export const logoutGoogle = async () => {
+  salvarToken(null);
   await signOut(auth);
   cachedAccessToken = null;
 };
