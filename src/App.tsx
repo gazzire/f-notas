@@ -105,7 +105,7 @@ function AppContent() {
           onSelecionarTela={(t, docId) => navegarPara(t, docId)}
         />
 
-        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full mb-16 lg:mb-0">
+        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full mb-28 lg:mb-0">
           {telaAtiva === 'captura' && (
             <CapturaScreen
               onIrParaConferencia={navegarParaConferencia}
