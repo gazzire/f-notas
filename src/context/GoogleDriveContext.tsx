@@ -148,7 +148,7 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const sincronizarDocumento = useCallback(
     async (doc: DocumentoFiscal): Promise<boolean> => {
-      let token = accessToken;
+      let token = await getAccessToken();
       if (!token) {
         token = await getAccessToken();
       }
@@ -229,7 +229,7 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
         return 0;
       }
 
-      let token = accessToken;
+      let token = await getAccessToken();
       if (!token) token = await getAccessToken();
 
       if (!token || !user) {
@@ -270,7 +270,7 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const sincronizarEstoque = useCallback(
     async (doc: DocumentoFiscal, movimentos: any[]): Promise<boolean> => {
       if (!movimentos.length) return true;
-      const token = accessToken || (await getAccessToken());
+      const token = await getAccessToken();
       if (!token || !user) return false;
       try {
         let estrutura = estruturaDrive;
