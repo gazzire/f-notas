@@ -36,6 +36,7 @@ interface GoogleDriveContextType {
   sincronizarTodos: (docs?: DocumentoFiscal[]) => Promise<number>;
   sincronizarEstoque: (doc: DocumentoFiscal, movimentos: any[]) => Promise<boolean>;
   lancarEntradasPendentes: (doc: DocumentoFiscal) => Promise<boolean>;
+  driveAtivo: boolean;
   retirarDoEstoqueDrive: (doc: DocumentoFiscal, novoStatus: string) => Promise<boolean>;
 }
 
@@ -358,13 +359,20 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   /** Recupera do Drive notas que não estão neste aparelho (uma vez por sessão). */
   const [recuperado, setRecuperado] = useState(false);
+  const [driveAtivo, setDriveAtivo] = useState(false);
   useEffect(() => {
-    if (recuperado || !user || !estruturaDrive?.planilhaId) return;
+    const checar = () => getAccessToken().then((t) => setDriveAtivo(!!t));
+    checar();
+    const iv = setInterval(checar, 20000);
+    return () => clearInterval(iv);
+  }, [user, accessToken]);
+  useEffect(() => {
+    if (recuperado || !user || !driveAtivo || !estruturaDrive?.planilhaId) return;
     setRecuperado(true);
     (async () => {
       try {
         const token = await getAccessToken();
-        if (!token) return;
+        if (!token) { setRecuperado(false); return; }
         const doDrive = await lerDocumentosDaPlanilha(token, estruturaDrive.planilhaId);
         const locais = new Set(documentos.map((d) => d.id));
         const novos = doDrive.filter((d) => !locais.has(d.id));
@@ -381,7 +389,7 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
         console.error('Recuperação do Drive falhou:', err);
       }
     })();
-  }, [user, estruturaDrive, recuperado]);
+  }, [user, estruturaDrive, recuperado, driveAtivo]);
 
   return (
     <GoogleDriveContext.Provider
@@ -400,6 +408,7 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
         sincronizarTodos,
         lancarEntradasPendentes,
         retirarDoEstoqueDrive,
+        driveAtivo,
       }}
     >
       {children}
