@@ -21,8 +21,13 @@ export function IaConfigSection() {
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
 
   useEffect(() => {
-    if (!user) { setAdmin(false); return; }
-    obterStatusIA().then((s) => { setAdmin(s.admin); setTemChave(s.temChave); setModelo(s.modelo); }).catch(() => setAdmin(false));
+    let ativo = true;
+    const carregar = (tentativa: number) =>
+      obterStatusIA()
+        .then((s) => { if (ativo) { setAdmin(s.admin); setTemChave(s.temChave); setModelo(s.modelo); } })
+        .catch(() => { if (ativo && tentativa < 3) setTimeout(() => carregar(tentativa + 1), 2000); });
+    carregar(1);
+    return () => { ativo = false; };
   }, [user]);
 
   if (!admin) return null;
