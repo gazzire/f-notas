@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   ConfiguracaoEmpresa,
   DocumentoFiscal,
@@ -19,6 +19,7 @@ import {
   USUARIO_PADRAO,
 } from '../data/mockInitialData';
 import { auditarDocumentoFiscal } from '../utils/fiscalValidators';
+import { mesmoDocumento, completarDocumento, deduplicarDocumentos } from '../utils/duplicidade';
 
 interface FiscalContextType {
   empresa: ConfiguracaoEmpresa;
@@ -147,6 +148,33 @@ export const FiscalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     salvarLocal(STORAGE_KEYS.LOGS, logsAuditoria);
   }, [logsAuditoria]);
 
+  // Espelho síncrono da lista: impede duas fotos simultâneas da mesma nota de virarem dois registros
+  const docsRef = useRef<DocumentoFiscal[]>(documentos);
+  useEffect(() => { docsRef.current = documentos; }, [documentos]);
+
+  // Limpeza automática de notas repetidas já gravadas (roda ao abrir o app)
+  useEffect(() => {
+    const { lista, descartados } = deduplicarDocumentos(documentos);
+    if (!descartados.length) return;
+    const idsFora = new Set(descartados.map((d) => d.id));
+    // Estorna estoque de cópias que tinham sido confirmadas em dobro
+    const movsFora = movimentosEstoque.filter((m) => m.documentoOrigemId && idsFora.has(m.documentoOrigemId));
+    if (movsFora.length) {
+      setProdutos((prev) => prev.map((p) => {
+        const delta = movsFora.filter((m) => m.produtoId === p.id)
+          .reduce((t, m) => t + (m.tipo === 'ENTRADA' ? m.quantidade : m.tipo === 'SAIDA' ? -m.quantidade : 0), 0);
+        return delta ? { ...p, estoqueAtual: Math.max(0, p.estoqueAtual - delta) } : p;
+      }));
+      setMovimentosEstoque((prev) => prev.filter((m) => !(m.documentoOrigemId && idsFora.has(m.documentoOrigemId))));
+    }
+    setTitulosFinanceiros((prev) => prev.filter((t) => !(t.documentoOrigemId && idsFora.has(t.documentoOrigemId))));
+    docsRef.current = lista;
+    setDocumentos(lista);
+    descartados.forEach((d) => registrarLog('DOCUMENTO_DUPLICADO_REMOVIDO', 'DOCUMENTO', d.id,
+      `Registro repetido de ${d.tipo} nº ${d.numero} removido automaticamente${movsFora.length ? ' (estoque estornado)' : ''}.`));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const registrarLog = (acao: string, entidade: LogAuditoria['entidade'], entidadeId: string, detalhes: string) => {
     const novoLog: LogAuditoria = {
       id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -163,6 +191,15 @@ export const FiscalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const adicionarDocumento = (docPartial: Partial<DocumentoFiscal>): DocumentoFiscal => {
+    // Trava de duplicidade: se a nota já existe, só completa dados faltantes e devolve a existente
+    const jaExiste = docsRef.current.find((d) => mesmoDocumento(d, docPartial));
+    if (jaExiste) {
+      const completo = completarDocumento(jaExiste, docPartial);
+      docsRef.current = docsRef.current.map((d) => (d.id === jaExiste.id ? completo : d));
+      setDocumentos((prev) => prev.map((d) => (d.id === jaExiste.id ? completo : d)));
+      registrarLog('DOCUMENTO_DUPLICADO_BLOQUEADO', 'DOCUMENTO', jaExiste.id, `Nova captura de ${jaExiste.tipo} nº ${jaExiste.numero} ignorada: nota já registrada.`);
+      return completo;
+    }
     const novoId = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const agora = new Date().toISOString();
 
@@ -223,6 +260,7 @@ export const FiscalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
     novoDoc.inconsistencias = inconsistencias;
 
+    docsRef.current = [novoDoc, ...docsRef.current];
     setDocumentos((prev) => [novoDoc, ...prev]);
     registrarLog('DOCUMENTO_RECEBIDO', 'DOCUMENTO', novoId, `Documento nº ${novoDoc.numero} (${novoDoc.tipo}) recebido via ${novoDoc.metadadosCaptura.origem}.`);
     return novoDoc;
@@ -278,11 +316,7 @@ export const FiscalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
     }
 
-    const so = (v?: string) => (v || '').replace(/\D/g, '');
-    const duplicado = documentos.find((d) => d.id !== id && d.statusConferencia === 'CONFIRMADO' && (
-      (so(doc.chaveAcesso).length === 44 && so(d.chaveAcesso) === so(doc.chaveAcesso)) ||
-      (!!doc.numero && d.numero === doc.numero && (d.serie || '') === (doc.serie || '') && so(d.emitente?.cnpjCpf) !== '' && so(d.emitente?.cnpjCpf) === so(doc.emitente?.cnpjCpf))
-    ));
+    const duplicado = documentos.find((d) => d.id !== id && d.statusConferencia === 'CONFIRMADO' && mesmoDocumento(d, doc));
     if (duplicado) {
       return {
         sucesso: false,
@@ -669,15 +703,7 @@ export const FiscalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     registrarLog('SISTEMA_RESTAURADO', 'CONFIGURACAO', 'root', 'Base de dados restaurada para estado de demonstração.');
   };
 
-  const encontrarDuplicado = (d: Partial<DocumentoFiscal>) => {
-    const so = (v?: string) => (v || '').replace(/\D/g, '');
-    const chave = so(d.chaveAcesso);
-    const cnpj = so(d.emitente?.cnpjCpf);
-    return documentos.find((x) =>
-      (chave.length === 44 && so(x.chaveAcesso) === chave) ||
-      (!!d.numero && x.numero === d.numero && (x.serie || '1') === (d.serie || '1') && cnpj !== '' && so(x.emitente?.cnpjCpf) === cnpj)
-    );
-  };
+  const encontrarDuplicado = (d: Partial<DocumentoFiscal>) => docsRef.current.find((x) => mesmoDocumento(x, d));
 
   const carregarDemo = () => {
     setEmpresa(EMPRESA_PADRAO);
