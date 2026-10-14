@@ -4,6 +4,8 @@ const API_IA = '/wp-json/notasflow/v1';
 export interface ModeloGemini { id: string; nome: string; }
 
 async function chamar(path: string, init: RequestInit = {}) {
+  // Espera o Firebase restaurar o login após abrir/recarregar a página
+  if ((auth as any).authStateReady) await (auth as any).authStateReady();
   const u = auth.currentUser;
   if (!u) throw new Error('Entre com sua conta Google para usar a leitura por IA.');
   const token = await u.getIdToken();
