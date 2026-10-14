@@ -12,6 +12,8 @@ export interface EstruturaFNotas {
   planilhaUrl: string;
   estoqueId?: string;
   estoqueUrl?: string;
+  lixeiraId?: string;
+  lixeiraUrl?: string;
 }
 
 const CABECALHOS_PLANILHA = [
@@ -58,6 +60,9 @@ export async function inicializarEstruturaFNotas(accessToken: string): Promise<E
     planilhasFolder = await criarPasta(accessToken, 'PLANILHAS', fNotasFolder.id);
   }
 
+  // 3b. Pasta "LIXEIRA" (itens apagados ficam aqui até a exclusão definitiva)
+  const lixeiraFolder = await garantirPasta(accessToken, 'LIXEIRA', fNotasFolder.id);
+
   // 4. Localizar ou criar a Planilha Mestra dentro de "PLANILHAS"
   const nomePlanilha = 'F-NOTAS - Documentos';
   let planilhaInfo = await buscarArquivo(accessToken, nomePlanilha, planilhasFolder.id);
@@ -71,6 +76,8 @@ export async function inicializarEstruturaFNotas(accessToken: string): Promise<E
   }
 
   return {
+    lixeiraId: lixeiraFolder.id,
+    lixeiraUrl: lixeiraFolder.webViewLink || `https://drive.google.com/drive/folders/${lixeiraFolder.id}`,
     fNotasId: fNotasFolder.id,
     fNotasUrl: fNotasFolder.webViewLink || `https://drive.google.com/drive/folders/${fNotasFolder.id}`,
     imagensId: imagensFolder.id,
@@ -558,4 +565,114 @@ export async function lerDocumentosDaPlanilha(token: string, planilhaId: string)
     }
   }
   return [...mapa.values()];
+}
+
+// ===================== LIXEIRA (F-NOTAS/LIXEIRA) =====================
+const DRIVE = 'https://www.googleapis.com/drive/v3/files';
+
+async function garantirPasta(token: string, nome: string, parentId: string) {
+  return (await buscarPasta(token, nome, parentId)) || (await criarPasta(token, nome, parentId));
+}
+
+async function listarArquivos(token: string, folderId: string): Promise<{ id: string; name: string }[]> {
+  const out: any[] = [];
+  let page = '';
+  do {
+    const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
+    const res = await fetch(`${DRIVE}?q=${q}&fields=nextPageToken,files(id,name)&pageSize=1000${page ? `&pageToken=${page}` : ''}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error(`Erro ao listar arquivos: ${await res.text()}`);
+    const j = await res.json();
+    out.push(...(j.files || []));
+    page = j.nextPageToken || '';
+  } while (page);
+  return out;
+}
+
+async function moverArquivo(token: string, id: string, de: string, para: string) {
+  const res = await fetch(`${DRIVE}/${id}?addParents=${para}&removeParents=${de}&fields=id`, {
+    method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{}',
+  });
+  if (!res.ok) throw new Error(`Erro ao mover arquivo: ${await res.text()}`);
+}
+
+async function lerLinhas(token: string, id: string, faixa: string): Promise<any[][]> {
+  const res = await fetch(`${API}${id}/values/${faixa}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) throw new Error(`Erro ao ler planilha: ${await res.text()}`);
+  return (await res.json()).values || [];
+}
+
+async function limparLinhas(token: string, id: string, faixa: string) {
+  const res = await fetch(`${API}${id}/values/${faixa}:clear`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) throw new Error(`Erro ao limpar planilha: ${await res.text()}`);
+}
+
+async function anexarLinhas(token: string, id: string, linhas: any[][]) {
+  if (!linhas.length) return;
+  const res = await fetch(`${API}${id}/values/A1:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ values: linhas }),
+  });
+  if (!res.ok) throw new Error(`Erro ao restaurar planilha: ${await res.text()}`);
+}
+
+export interface PacoteLixeira {
+  criadoEm: string;
+  dadosApp: any;
+  linhasDocumentos: any[][];
+  linhasEstoque: any[][];
+  imagens: { id: string; name: string }[];
+  backupFileId?: string;
+}
+
+/** Move fotos para F-NOTAS/LIXEIRA, guarda as linhas das planilhas num backup lá dentro e deixa as planilhas só com cabeçalho. */
+export async function moverTudoParaLixeira(token: string, e: EstruturaFNotas, dadosApp: any): Promise<PacoteLixeira> {
+  const lixeira = await garantirPasta(token, 'LIXEIRA', e.fNotasId);
+  const linhasDocumentos = await lerLinhas(token, e.planilhaId, 'A2:AC');
+  const linhasEstoque = e.estoqueId ? await lerLinhas(token, e.estoqueId, 'A2:Q') : [];
+  const imagens = await listarArquivos(token, e.imagensId);
+  const pacote: PacoteLixeira = { criadoEm: new Date().toISOString(), dadosApp, linhasDocumentos, linhasEstoque, imagens };
+  const nome = `backup_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
+  const up = await fazerUploadArquivoOriginal(token, lixeira.id, nome, 'application/json', JSON.stringify(pacote));
+  pacote.backupFileId = up.fileId;
+  for (const f of imagens) await moverArquivo(token, f.id, e.imagensId, lixeira.id);
+  await limparLinhas(token, e.planilhaId, 'A2:AC');
+  if (e.estoqueId) await limparLinhas(token, e.estoqueId, 'A2:Q');
+  await salvarControle(token, e, { resetEm: pacote.criadoEm });
+  return pacote;
+}
+
+/** Devolve fotos para IMAGENS e as linhas às planilhas. */
+export async function restaurarDaLixeira(token: string, e: EstruturaFNotas, p: PacoteLixeira) {
+  const lixeira = await garantirPasta(token, 'LIXEIRA', e.fNotasId);
+  for (const f of p.imagens) await moverArquivo(token, f.id, lixeira.id, e.imagensId).catch(() => {});
+  await anexarLinhas(token, e.planilhaId, p.linhasDocumentos);
+  if (e.estoqueId) await anexarLinhas(token, e.estoqueId, p.linhasEstoque);
+  await salvarControle(token, e, { resetEm: null, restauradoEm: new Date().toISOString() });
+}
+
+/** Excluir definitivamente: envia o conteúdo de F-NOTAS/LIXEIRA para a lixeira do Google Drive (recuperável por 30 dias lá). */
+export async function esvaziarLixeiraDrive(token: string, e: EstruturaFNotas) {
+  const lixeira = await buscarPasta(token, 'LIXEIRA', e.fNotasId);
+  if (!lixeira) return;
+  for (const f of await listarArquivos(token, lixeira.id)) {
+    await fetch(`${DRIVE}/${f.id}`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+  }
+}
+
+/** Arquivo de controle (F-NOTAS/controle.json) para outros aparelhos saberem que houve limpeza. */
+export async function lerControle(token: string, e: EstruturaFNotas): Promise<any> {
+  const f = await buscarArquivo(token, 'controle.json', e.fNotasId);
+  if (!f) return {};
+  const res = await fetch(`${DRIVE}/${f.id}?alt=media`, { headers: { Authorization: `Bearer ${token}` } });
+  return res.ok ? res.json().catch(() => ({})) : {};
+}
+
+async function salvarControle(token: string, e: EstruturaFNotas, dados: any) {
+  const f = await buscarArquivo(token, 'controle.json', e.fNotasId);
+  const corpo = JSON.stringify(dados);
+  if (f) {
+    const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${f.id}?uploadType=media`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: corpo });
+    if (!res.ok) throw new Error(`Erro ao salvar controle: ${await res.text()}`);
+  } else {
+    await fazerUploadArquivoOriginal(token, e.fNotasId, 'controle.json', 'application/json', corpo);
+  }
 }

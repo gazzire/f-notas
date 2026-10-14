@@ -1,3 +1,4 @@
+import { LimpezaSection } from '../configuracoes/LimpezaSection';
 import React, { useState } from 'react';
 import { useFiscal } from '../../context/FiscalContext';
 import { formatarCpfCnpj, formatarMoeda } from '../../utils/fiscalValidators';
@@ -16,7 +17,8 @@ import {
   FileText,
   ExternalLink,
   Loader2,
-  CheckCircle2
+  CheckCircle2,
+  Trash2,
 } from 'lucide-react';
 import { useGoogleDrive } from '../../context/GoogleDriveContext';
 import { GoogleSignInButton } from '../common/GoogleSignInButton';
@@ -152,7 +154,7 @@ export const ConfiguracoesScreen: React.FC = () => {
                 )}
               </div>
               <p className="text-xs text-slate-600 mt-0.5">
-                Criação automática da pasta <strong>F-NOTAS</strong> no seu Google Drive com subpastas <strong>IMAGENS</strong> (fotos e arquivos originais) e <strong>PLANILHAS</strong> (planilha mestra de conferência e auditoria).
+                Criação automática da pasta <strong>F-NOTAS</strong> no seu Google Drive com subpastas <strong>IMAGENS</strong> (fotos originais), <strong>PLANILHAS</strong> (Documentos e Estoque) e <strong>LIXEIRA</strong> (itens apagados).
               </p>
             </div>
           </div>
@@ -165,7 +167,7 @@ export const ConfiguracoesScreen: React.FC = () => {
         {/* Detalhes da Estrutura Criada */}
         {googleUser && estruturaDrive ? (
           <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
               {/* Pasta 1: F-NOTAS */}
               <div className="p-3.5 bg-white border border-teal-200/70 rounded-xl flex flex-col justify-between shadow-2xs hover:border-teal-400 transition">
                 <div>
@@ -240,6 +242,26 @@ export const ConfiguracoesScreen: React.FC = () => {
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
+
+              {/* Pasta 4: LIXEIRA */}
+              <div className="p-3.5 bg-white border border-rose-200/70 rounded-xl flex flex-col justify-between shadow-2xs hover:border-rose-400 transition">
+                <div>
+                  <div className="flex items-center gap-1.5 font-bold text-xs text-rose-700">
+                    <Trash2 className="w-4 h-4" />
+                    <span>LIXEIRA</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Fotos e cópias de segurança apagadas pelo app, até a exclusão definitiva.
+                  </p>
+                </div>
+                {estruturaDrive.lixeiraUrl ? (
+                  <a href={estruturaDrive.lixeiraUrl} target="_blank" rel="noopener noreferrer"
+                    className="mt-3 flex items-center justify-between text-[11px] font-semibold text-rose-700 hover:text-rose-900 pt-2 border-t border-slate-100">
+                    <span>Abrir no Drive</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                ) : <span className="mt-3 pt-2 border-t border-slate-100 text-[11px] text-slate-400">Criada na próxima conexão</span>}
+              </div>
             </div>
 
             {/* Painel de Sincronização em Lote */}
@@ -284,6 +306,7 @@ export const ConfiguracoesScreen: React.FC = () => {
       </div>
 
       <IaConfigSection />
+      <LimpezaSection />
 
       {/* Grid de Seções */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

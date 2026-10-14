@@ -351,98 +351,45 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
     }
   };
 
+  const editavel = docLocal.statusConferencia === 'PENDENTE';
+  const diagAtual = diagnosticarDocumento(docLocal);
+  const temErros = diagAtual.erros.length > 0;
+  const TIPOS: Record<string, string> = { NFE: 'NF-e', NFCE: 'NFC-e', NFSE: 'NFS-e', CUPOM: 'Cupom', BOLETO: 'Boleto', RECIBO: 'Recibo', CONTA: 'Conta', OUTRO: 'Documento' };
+  const tipoLabel = TIPOS[docLocal.tipo] || docLocal.tipo;
+  const dataBr = (() => { const d = new Date(String(docLocal.dataEmissao || '').slice(0, 10) + 'T12:00:00'); return isNaN(d.getTime()) ? 'data não lida' : d.toLocaleDateString('pt-BR'); })();
+  const dataSuspeita = diagAtual.erros.some((e) => e.mensagem.startsWith('Data de emissão'));
+  const statusInfo: Record<string, [string, string]> = {
+    PENDENTE: ['Aguardando conferência', 'bg-amber-100 text-amber-900 border-amber-300'],
+    CONFIRMADO: ['Conferida e lançada', 'bg-emerald-100 text-emerald-900 border-emerald-300'],
+    REJEITADO: ['Rejeitada', 'bg-rose-100 text-rose-900 border-rose-300'],
+    CANCELADO: ['Estornada', 'bg-slate-100 text-slate-700 border-slate-300'],
+  };
+  const [stLabel, stCls] = statusInfo[docLocal.statusConferencia] || ['', ''];
+  const inp = 'w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm text-slate-900 focus:outline-none focus:border-teal-500 disabled:bg-slate-50';
+
   return (
-    <div className="space-y-5 max-w-7xl mx-auto">
-      {/* 1. TOPO DA PÁGINA IDÊNTICO AO FIGMA */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Conferência de nota
-          </h1>
-          <p className="text-xs text-slate-500 mt-1 font-medium">
-            NF-e {docLocal.numero} · {docLocal.operacao === 'COMPRA' ? 'Compra' : 'Venda'} · {docLocal.emitente.razaoSocial} · Capturada em 13/10 às 09:32
-          </p>
-
-          {/* Stepper horizontal idêntico ao Figma */}
-          <div className="flex items-center gap-2 text-xs mt-3 text-slate-400 font-medium">
-            <span className="text-emerald-700 flex items-center gap-1 font-semibold">
-              ✓ Captura recebida
-            </span>
-            <span>→</span>
-            <span className="text-slate-900 font-bold flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-md">
-              2. Conferência
-            </span>
-            <span>→</span>
-            <span>3. Confirmação e lançamentos</span>
+    <div className="max-w-6xl mx-auto space-y-4 pb-28 lg:pb-8">
+      {/* RESUMO: quem, quando, quanto, situação */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div className="min-w-0">
+            <span className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${stCls}`}>{stLabel}</span>
+            <h1 className="mt-2 text-lg sm:text-xl font-bold text-slate-900 truncate">{docLocal.emitente.razaoSocial || 'Fornecedor não identificado'}</h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {tipoLabel} nº {docLocal.numero || '—'} · {dataBr} · {docLocal.itens.length} item(ns)
+              {docLocal.driveFileUrl && (
+                <> · <a href={docLocal.driveFileUrl} target="_blank" rel="noopener noreferrer" className="text-teal-700 font-semibold hover:underline inline-flex items-center gap-0.5"><HardDrive className="w-3 h-3" /> foto no Drive</a></>
+              )}
+            </p>
           </div>
-        </div>
-
-        {/* Lado direito: Salvar Rascunho + Badge de Pendências/Bloqueios */}
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              adicionarToast({
-                tipo: 'sucesso',
-                titulo: 'Rascunho Salvo',
-                mensagem: 'Alterações salvas na sessão.',
-              });
-            }}
-            className="px-4 py-2 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 shadow-xs transition"
-          >
-            Salvar rascunho
-          </button>
-
-          {/* Indicador Google Drive F-NOTAS */}
-          {docLocal.driveSincronizado && docLocal.driveFileUrl ? (
-            <a
-              href={docLocal.driveFileUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-teal-50 border border-teal-200/90 text-teal-800 rounded-xl text-xs font-semibold hover:bg-teal-100 transition"
-              title="Arquivo original arquivado em F-NOTAS/IMAGENS e registrado na planilha"
-            >
-              <HardDrive className="w-3.5 h-3.5 text-teal-600" />
-              <span>Salvo em F-NOTAS</span>
-              <ExternalLink className="w-3 h-3 text-teal-500" />
-            </a>
-          ) : googleUser ? (
-            <button
-              type="button"
-              onClick={() => sincronizarDocumento(docLocal)}
-              disabled={isSincronizandoDrive}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-teal-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 hover:text-teal-800 transition"
-              title="Arquivar no Google Drive (F-NOTAS)"
-            >
-              <HardDrive className="w-3.5 h-3.5 text-teal-600" />
-              <span>{isSincronizandoDrive ? 'Enviando...' : 'Arquivar no Drive'}</span>
-            </button>
-          ) : null}
-
-          {bloqueiosAtivos > 0 ? (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-              <span>Com pendências · {bloqueiosAtivos} bloqueios</span>
-            </div>
-          ) : docLocal.statusConferencia === 'CONFIRMADO' ? (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold">
-              <CheckCircle className="w-3.5 h-3.5 text-slate-500" />
-              <span>Já confirmado</span>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={executarConfirmacao}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-sm transition"
-            >
-              <CheckCircle className="w-3.5 h-3.5" />
-              <span>Confirmar e lançar</span>
-            </button>
-          )}
+          <div className="sm:text-right shrink-0">
+            <div className="text-[11px] text-slate-500 font-medium">Total da nota</div>
+            <div className="text-2xl font-extrabold text-slate-900">{formatarMoeda(diagAtual.totalEfetivo)}</div>
+          </div>
         </div>
       </div>
 
-      {/* 2. DIAGNÓSTICO: motivo, erros com valores e falhas do Drive */}
+      {/* O QUE PRECISA DE ATENÇÃO, com correção em um toque */}
       <DiagnosticoBox
         doc={{ ...docLocal, erroSincronizacao: (documentos.find((d) => d.id === docLocal.id) as any)?.erroSincronizacao } as any}
         documentos={documentos}
@@ -451,423 +398,252 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
           if (docLocal.statusConferencia === 'PENDENTE') await lancarEntradasPendentes(docLocal);
         }}
       />
-      {itensSemVinculo.length > 0 && docLocal.statusConferencia === 'PENDENTE' && (
-        <p className="text-xs text-slate-500 -mt-2 px-1">{itensSemVinculo.length} produto(s) novo(s) serão cadastrados automaticamente.{semCondicaoFinanceira ? ' Sem parcelas: pagamento registrado à vista na data da nota.' : ''}</p>
-      )}
-
-      {/* Banner de Feedback quando há mensagens */}
-      {feedbackMsg && (
-        <div
-          className={`p-4 rounded-xl border flex items-center justify-between text-xs ${
-            feedbackMsg.tipo === 'sucesso'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
-          }`}
-        >
-          <span>{feedbackMsg.texto}</span>
-          <button
-            onClick={() => setFeedbackMsg(null)}
-            className="font-bold underline ml-2"
-          >
-            Fechar
-          </button>
-        </div>
-      )}
-
-      {/* 3. SPLIT-SCREEN GRID (DOCUMENTO ORIGINAL À ESQUERDA | FORMULÁRIOS À DIREITA) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* COLUNA ESQUERDA: Documento Original (5 de 12 colunas) */}
-        <div className="lg:col-span-5 lg:sticky lg:top-20">
-          <DocumentViewer documento={docLocal} />
-        </div>
-
-        {/* COLUNA DIREITA: Identificação, Itens, Totais e Cobrança (7 de 12 colunas) */}
-        <div className="lg:col-span-7 space-y-5">
-          {/* CARD 1: Identificação e participantes idêntico ao Figma */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-bold text-slate-900 text-sm tracking-tight">
-                Identificação e participantes
-              </h3>
-              <button
-                type="button"
-                onClick={() => setModoEdicaoAtivo(!modoEdicaoAtivo)}
-                className="text-xs text-teal-700 hover:text-teal-800 font-semibold flex items-center gap-1"
-              >
-                <Edit2 className="w-3 h-3" />
-                <span>{modoEdicaoAtivo ? 'Campos editáveis' : 'Editar campos'}</span>
+      {editavel && (temDivergenciaMatematica || dataSuspeita) && (
+        <div className="flex flex-wrap gap-2 -mt-1">
+          {temDivergenciaMatematica && (
+            <>
+              <button type="button" onClick={ajustarDiferencaAritmetica} className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-800 hover:border-teal-500">
+                Usar soma dos itens ({formatarMoeda(totalEsperado)})
               </button>
-            </div>
+              <span className="px-3 py-2 text-xs text-slate-500">ou mantenha o total impresso ({formatarMoeda(docLocal.totais.valorTotal || 0)}): é o que vale no financeiro</span>
+            </>
+          )}
+          {dataSuspeita && (
+            <label className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-800">
+              Corrigir data:
+              <input type="date" value={String(docLocal.dataEmissao || '').slice(0, 10)} onChange={(e) => handleChangeDoc('dataEmissao', e.target.value)} className="border border-slate-200 rounded-md px-1.5 py-0.5" />
+            </label>
+          )}
+        </div>
+      )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 text-xs">
-              {/* Linha 1: Tipo / Operação, Número, Série */}
-              <div className="sm:col-span-5">
-                <label className="text-[11px] font-medium text-slate-500 block mb-1">
-                  Tipo / operação
-                </label>
-                <input
-                  type="text"
-                  value={`${docLocal.tipo === 'NFE' ? 'NF-e' : docLocal.tipo} · ${docLocal.operacao === 'COMPRA' ? 'Compra' : 'Venda'}`}
-                  onChange={(e) => {
-                    const val = e.target.value.toLowerCase();
-                    handleChangeDoc('operacao', val.includes('venda') ? 'VENDA' : 'COMPRA');
-                  }}
-                  className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-medium focus:bg-white focus:outline-none focus:border-teal-500"
-                />
-              </div>
+      {feedbackMsg && (
+        <div className={`p-3 rounded-xl border flex items-center justify-between text-xs ${feedbackMsg.tipo === 'sucesso' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'}`}>
+          <span>{feedbackMsg.texto}</span>
+          <button onClick={() => setFeedbackMsg(null)} className="font-bold underline ml-2">Fechar</button>
+        </div>
+      )}
 
-              <div className="sm:col-span-3">
-                <label className="text-[11px] font-medium text-slate-500 block mb-1">
-                  Número
-                </label>
-                <input
-                  type="text"
-                  value={docLocal.numero}
-                  onChange={(e) => handleChangeDoc('numero', e.target.value)}
-                  className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-medium focus:bg-white focus:outline-none focus:border-teal-500"
-                />
-              </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* FOTO DA NOTA */}
+        <div className="lg:col-span-5 lg:sticky lg:top-20">
+          <FotoNota doc={docLocal} />
+        </div>
 
-              <div className="sm:col-span-4">
-                <label className="text-[11px] font-medium text-slate-500 block mb-1">
-                  Série
-                </label>
-                {/* Se série estiver vazia, exibe estilo peach exatamente como no Figma */}
-                <input
-                  type="text"
-                  value={docLocal.serie || 'Não identificada'}
-                  onChange={(e) => handleChangeDoc('serie', e.target.value === 'Não identificada' ? '' : e.target.value)}
-                  className={`w-full rounded-xl px-3 py-2 font-medium focus:outline-none ${
-                    !docLocal.serie || docLocal.serie === 'Não identificada'
-                      ? 'bg-[#FFF7ED] border border-[#FDBA74] text-[#C2410C]'
-                      : 'bg-slate-50/70 border border-slate-200 text-slate-900 focus:bg-white focus:border-teal-500'
-                  }`}
-                />
-              </div>
-
-              {/* Linha 2: Emissão e Chave de Acesso de 44 dígitos */}
-              <div className="sm:col-span-4">
-                <label className="text-[11px] font-medium text-slate-500 block mb-1">
-                  Emissão
-                </label>
-                <input
-                  type="date"
-                  value={docLocal.dataEmissao}
-                  onChange={(e) => handleChangeDoc('dataEmissao', e.target.value)}
-                  className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-medium focus:bg-white focus:outline-none focus:border-teal-500"
-                />
-              </div>
-
-              <div className="sm:col-span-8">
-                <label className="text-[11px] font-medium text-slate-500 block mb-1">
-                  Chave de acesso · 44 dígitos
-                </label>
-                {/* Se não identificada, exibe aviso peach exatamente como no Figma */}
-                <input
-                  type="text"
-                  value={
-                    docLocal.chaveAcesso
-                      ? docLocal.chaveAcesso
-                      : 'Não identificada · não preencher por suposição'
-                  }
-                  onChange={(e) => {
-                    const limpa = e.target.value.replace(/\D/g, '');
-                    handleChangeDoc('chaveAcesso', limpa);
-                  }}
-                  className={`w-full rounded-xl px-3 py-2 font-mono text-[11px] focus:outline-none ${
-                    !docLocal.chaveAcesso
-                      ? 'bg-[#FFF7ED] border border-[#FDBA74] text-[#C2410C] font-sans'
-                      : 'bg-slate-50/70 border border-slate-200 text-slate-900 focus:bg-white focus:border-teal-500'
-                  }`}
-                />
-              </div>
-
-              {/* Linha 3: Emitente e CNPJ do Emitente */}
-              <div className="sm:col-span-7">
-                <label className="text-[11px] font-medium text-slate-500 block mb-1">
-                  Emitente
-                </label>
-                <input
-                  type="text"
-                  value={docLocal.emitente.razaoSocial}
-                  onChange={(e) => handleEmitenteChange('razaoSocial', e.target.value)}
-                  className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-medium focus:bg-white focus:outline-none focus:border-teal-500"
-                />
-              </div>
-
-              <div className="sm:col-span-5">
-                <label className="text-[11px] font-medium text-slate-500 block mb-1">
-                  CNPJ do emitente
-                </label>
-                <input
-                  type="text"
-                  value={docLocal.emitente.cnpjCpf}
-                  onChange={(e) => handleEmitenteChange('cnpjCpf', e.target.value)}
-                  className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-mono text-[11px] focus:bg-white focus:outline-none focus:border-teal-500"
-                />
-              </div>
-
-              {/* Linha 4: Destinatário e CNPJ do Destinatário */}
-              <div className="sm:col-span-7">
-                <label className="text-[11px] font-medium text-slate-500 block mb-1">
-                  Destinatário
-                </label>
-                <input
-                  type="text"
-                  value={docLocal.destinatario.razaoSocial}
-                  onChange={(e) => {
-                    const destinatario = { ...docLocal.destinatario, razaoSocial: e.target.value };
-                    setDocLocal({ ...docLocal, destinatario });
-                    atualizarDocumento(docLocal.id, { destinatario });
-                  }}
-                  className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-medium focus:bg-white focus:outline-none focus:border-teal-500"
-                />
-              </div>
-
-              <div className="sm:col-span-5">
-                <label className="text-[11px] font-medium text-slate-500 block mb-1">
-                  CNPJ do destinatário
-                </label>
-                <input
-                  type="text"
-                  value={docLocal.destinatario.cnpjCpf}
-                  onChange={(e) => {
-                    const destinatario = { ...docLocal.destinatario, cnpjCpf: e.target.value };
-                    setDocLocal({ ...docLocal, destinatario });
-                    atualizarDocumento(docLocal.id, { destinatario });
-                  }}
-                  className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-mono text-[11px] focus:bg-white focus:outline-none focus:border-teal-500"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* CARD 2: Itens e Amarração de Produtos com o Estoque */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-3">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <Package className="w-4 h-4 text-teal-700" />
-                <h3 className="font-bold text-slate-900 text-sm tracking-tight">
-                  Itens e amarração de produtos ({docLocal.itens.length})
-                </h3>
-              </div>
-              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                <span>Soma dos itens: <strong className="text-slate-900">{formatarMoeda(somaItens)}</strong></span>
-                <span className="flex items-center gap-1">Total da nota: R$
-                  <input type="number" step="0.01" value={docLocal.totais.valorTotal || 0} onChange={(e) => handleTotalNota(parseFloat(e.target.value) || 0)} disabled={docLocal.statusConferencia === 'CONFIRMADO'} className="w-24 bg-white border border-slate-200 rounded-md px-1.5 py-0.5 text-slate-900 font-bold" />
-                </span>
-                {docLocal.statusConferencia !== 'CONFIRMADO' && sugestoesPendentes.length > 0 && (
-                  <button type="button" onClick={aceitarSugestoes} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-semibold border border-amber-300">Aceitar sugestões ({sugestoesPendentes.length})</button>
-                )}
-                {docLocal.statusConferencia !== 'CONFIRMADO' && (
-                  <button type="button" onClick={todosComoNovos} className="inline-flex items-center gap-1 text-slate-600 font-semibold hover:underline">Todos como novos</button>
-                )}
-                {docLocal.statusConferencia !== 'CONFIRMADO' && (
-                  <button type="button" onClick={handleAdicionarItem} className="inline-flex items-center gap-1 text-teal-700 font-semibold hover:underline"><Plus className="w-3.5 h-3.5" /> Adicionar item</button>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              {docLocal.itens.map((item, idx) => {
-                const pendenteVinculo =
-                  !['vinculado', 'novo_produto', 'ignorado'].includes(item.statusVinculo as any) && !!sugerirProduto(item, produtos);
-
-                return (
-                  <div
-                    key={item.id || idx}
-                    className={`p-3.5 rounded-xl border transition ${
-                      pendenteVinculo
-                        ? 'bg-[#FFF7ED]/60 border-[#FDBA74]'
-                        : 'bg-slate-50/70 border-slate-200/80 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <input value={item.descricao} onChange={(e) => handleItemCampo(idx, 'descricao', e.target.value)} disabled={docLocal.statusConferencia === 'CONFIRMADO'}
-                            className="font-bold text-slate-900 bg-white border border-slate-200 rounded-lg px-2 py-1 w-full min-w-0 sm:min-w-[260px]" />
-
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-1.5">
-                          Qtd <input type="number" step="any" value={item.quantidade} onChange={(e) => handleItemCampo(idx, 'quantidade', parseFloat(e.target.value) || 0)} disabled={docLocal.statusConferencia === 'CONFIRMADO'} className="w-16 bg-white border border-slate-200 rounded-md px-1.5 py-0.5" />
-                          <input value={item.unidade || ''} onChange={(e) => handleItemCampo(idx, 'unidade', e.target.value)} disabled={docLocal.statusConferencia === 'CONFIRMADO'} className="w-12 bg-white border border-slate-200 rounded-md px-1.5 py-0.5" />
-                          × R$ <input type="number" step="0.01" value={item.valorUnitario} onChange={(e) => handleItemCampo(idx, 'valorUnitario', parseFloat(e.target.value) || 0)} disabled={docLocal.statusConferencia === 'CONFIRMADO'} className="w-20 bg-white border border-slate-200 rounded-md px-1.5 py-0.5" />
-                          {docLocal.statusConferencia !== 'CONFIRMADO' && (
-                            <button type="button" onClick={() => handleRemoverItem(idx)} className="ml-1 text-rose-600 hover:text-rose-800 inline-flex items-center gap-0.5"><Trash2 className="w-3.5 h-3.5" /> remover</button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="text-right">
-                        <span className="font-bold text-slate-900 text-sm">
-                          {formatarMoeda(item.valorTotal)}
-                        </span>
-                      </div>
-                    </div>
-
-                    <VinculoProduto
-                      item={item}
-                      produtos={produtos}
-                      disabled={docLocal.statusConferencia === 'CONFIRMADO'}
-                      onEscolher={(v) => handleItemVinculoChange(idx, v)}
-                      onNomeNovo={(nome) => handleItemCampo(idx, 'descricaoPadronizada', nome)}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* CARD 3: Totais e Cálculo Aritmético */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-bold text-slate-900 text-sm tracking-tight">
-                Totais e cálculo
-              </h3>
-              {temDivergenciaMatematica ? (
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-amber-800 font-bold flex items-center gap-1">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                    Diferença de {formatarMoeda(diferencaAritmetica)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={ajustarDiferencaAritmetica}
-                    className="text-[11px] font-bold text-teal-700 hover:underline"
-                  >
-                    Ajustar Total
-                  </button>
+        <div className="lg:col-span-7 space-y-4">
+          {/* PRODUTOS */}
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-slate-100">
+              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2"><Package className="w-4 h-4 text-teal-700" /> Produtos ({docLocal.itens.length})</h3>
+              {editavel && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {sugestoesPendentes.length > 0 && (
+                    <button type="button" onClick={aceitarSugestoes} className="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-900 font-semibold border border-amber-300">Aceitar sugestões ({sugestoesPendentes.length})</button>
+                  )}
+                  <button type="button" onClick={todosComoNovos} className="px-2.5 py-1.5 rounded-lg text-slate-600 font-semibold hover:bg-slate-100">Todos como novos</button>
                 </div>
-              ) : (
-                <span className="text-xs text-emerald-700 font-semibold flex items-center gap-1">
-                  <CheckCircle className="w-3.5 h-3.5" />
-                  Cálculo aritmético consistente
-                </span>
               )}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                <span className="text-[10px] text-slate-500 block">Soma Itens</span>
-                <span className="font-bold text-slate-900 text-sm mt-0.5 block">{formatarMoeda(somaItens)}</span>
-              </div>
+            <ul className="divide-y divide-slate-100">
+              {docLocal.itens.map((item, idx) => (
+                <ItemLinha
+                  key={item.id || idx}
+                  item={item}
+                  produtos={produtos}
+                  editavel={editavel}
+                  erros={diagAtual.erros.filter((e) => e.itemIndex === idx).map((e) => e.mensagem)}
+                  onCampo={(campo, valor) => handleItemCampo(idx, campo, valor)}
+                  onVinculo={(v) => handleItemVinculoChange(idx, v)}
+                  onRemover={() => handleRemoverItem(idx)}
+                />
+              ))}
+            </ul>
 
-              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                <span className="text-[10px] text-slate-500 block">Frete</span>
-                <span className="font-medium text-slate-700 text-sm mt-0.5 block">{formatarMoeda(docLocal.totais.valorFrete || 0)}</span>
-              </div>
-
-              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                <span className="text-[10px] text-slate-500 block">Descontos</span>
-                <span className="font-medium text-slate-700 text-sm mt-0.5 block">{formatarMoeda(docLocal.totais.valorDesconto || 0)}</span>
-              </div>
-
-              <div
-                className={`p-2.5 rounded-xl border ${
-                  temDivergenciaMatematica
-                    ? 'bg-[#FFF7ED] border-[#FDBA74] text-[#C2410C]'
-                    : 'bg-teal-50 border-teal-200 text-teal-900'
-                }`}
-              >
-                <span className="text-[10px] font-bold uppercase block">TOTAL DA NOTA</span>
-                <span className="font-extrabold text-base mt-0.5 block">{formatarMoeda(docLocal.totais.valorTotal)}</span>
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-t border-slate-100 text-xs">
+              {editavel ? (
+                <button type="button" onClick={handleAdicionarItem} className="inline-flex items-center gap-1 text-teal-700 font-semibold hover:underline"><Plus className="w-3.5 h-3.5" /> Adicionar item que faltou</button>
+              ) : <span />}
+              <span className="text-slate-500">Soma dos itens: <strong className="text-slate-900">{formatarMoeda(somaItens)}</strong></span>
             </div>
           </div>
 
-          {/* CARD 4: Cobrança e Condição de Pagamento */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-bold text-slate-900 text-sm tracking-tight">
-                Cobrança e condição financeira
-              </h3>
-              {semCondicaoFinanceira && (
-                <button
-                  type="button"
-                  onClick={handleDefinirParcelaPadrao}
-                  className="text-xs font-bold text-teal-700 hover:underline flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Definir Vencimento Padrão</span>
-                </button>
-              )}
-            </div>
-
-            {semCondicaoFinanceira ? (
-              <div className="p-3 bg-[#FFF7ED] border border-[#FDBA74] rounded-xl text-xs text-amber-900 flex items-center justify-between">
-                <span>Condição financeira e parcelas não foram identificadas no documento.</span>
-                <button
-                  type="button"
-                  onClick={handleDefinirParcelaPadrao}
-                  className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs shadow-xs"
-                >
-                  Gerar Parcela
-                </button>
+          {/* PAGAMENTO */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2"><CreditCard className="w-4 h-4 text-teal-700" /> Pagamento</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="text-[11px] text-slate-500 font-medium">Forma
+                <select disabled={!editavel} value={docLocal.cobranca.formaPagamento || 'OUTROS'} onChange={(e) => handleChangeDoc('cobranca', { ...docLocal.cobranca, formaPagamento: e.target.value })} className={inp + ' mt-1'}>
+                  {[['PIX', 'PIX'], ['DINHEIRO', 'Dinheiro'], ['CARTAO_CREDITO', 'Cartão de crédito'], ['CARTAO_DEBITO', 'Cartão de débito'], ['BOLETO', 'Boleto'], ['TRANSFERENCIA', 'Transferência'], ['DUPLICATA', 'Duplicata'], ['OUTROS', 'Outro']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </label>
+              <div className="text-[11px] text-slate-500 font-medium">Condição
+                <div className="mt-1 grid grid-cols-2 gap-2">
+                  {(['A_VISTA', 'A_PRAZO'] as const).map((c) => (
+                    <button key={c} type="button" disabled={!editavel}
+                      onClick={() => (c === 'A_PRAZO' && !(docLocal.cobranca.parcelas || []).length ? handleDefinirParcelaPadrao() : handleChangeDoc('cobranca', { ...docLocal.cobranca, condicao: c, parcelas: c === 'A_VISTA' ? [] : docLocal.cobranca.parcelas }))}
+                      className={`py-1.5 rounded-lg border text-xs font-semibold ${(docLocal.cobranca.condicao || 'A_VISTA') === c ? 'bg-teal-600 border-teal-600 text-white' : 'bg-white border-slate-200 text-slate-700'}`}>
+                      {c === 'A_VISTA' ? 'À vista' : 'A prazo'}
+                    </button>
+                  ))}
+                </div>
               </div>
-            ) : (
+            </div>
+            {docLocal.cobranca.condicao === 'A_PRAZO' && (
               <div className="space-y-2">
-                {docLocal.cobranca.parcelas.map((p, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs"
-                  >
-                    <span className="font-bold text-slate-800">Parcela {p.numero}</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-slate-500">Vencimento:</span>
-                      <input
-                        type="date"
-                        value={p.vencimento}
-                        onChange={(e) => handleParcelaChange(idx, 'vencimento', e.target.value)}
-                        className="bg-white border border-slate-300 rounded px-2 py-0.5 text-xs text-slate-900 font-medium"
-                      />
-                    </div>
-                    <span className="font-bold text-slate-900 text-sm">{formatarMoeda(p.valor)}</span>
+                {(docLocal.cobranca.parcelas || []).map((pc, i) => (
+                  <div key={i} className="flex items-center gap-2 text-xs">
+                    <span className="w-8 text-slate-500">{i + 1}ª</span>
+                    <input type="date" disabled={!editavel} value={pc.vencimento} onChange={(e) => handleParcelaChange(i, 'vencimento', e.target.value)} className={inp + ' flex-1'} />
+                    <input type="number" step="0.01" disabled={!editavel} value={pc.valor} onChange={(e) => handleParcelaChange(i, 'valor', e.target.value)} className={inp + ' w-28'} />
+                    {editavel && <button type="button" onClick={() => handleRemoverParcela(i)} aria-label="Remover parcela"><Trash2 className="w-4 h-4 text-rose-500" /></button>}
                   </div>
                 ))}
+                {editavel && <button type="button" onClick={handleAdicionarParcela} className="text-xs text-teal-700 font-semibold inline-flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> Adicionar parcela</button>}
               </div>
             )}
+            {(docLocal.cobranca.condicao || 'A_VISTA') === 'A_VISTA' && <p className="text-xs text-slate-500">Será registrado como pago à vista em {dataBr}, no valor de {formatarMoeda(diagAtual.totalEfetivo)}.</p>}
           </div>
 
-          {/* 4. BARRA DE AÇÕES INFERIORES */}
-          <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                const motivo = prompt('Informe a justificativa para rejeitar este documento:');
-                if (motivo) {
-                  rejeitarDocumento(docLocal.id, motivo);
-                  if (googleUser) retirarDoEstoqueDrive(docLocal, 'REJEITADO');
-                }
-              }}
-              className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition"
-            >
-              Rejeitar documento
-            </button>
-
-            <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-              <button
-                type="button"
-                onClick={executarConfirmacao}
-                disabled={docLocal.statusConferencia === 'CONFIRMADO' || bloqueiosAtivos > 0}
-                className={`px-6 py-3 rounded-xl text-xs font-bold shadow-sm transition ${
-                  docLocal.statusConferencia === 'CONFIRMADO'
-                    ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                    : bloqueiosAtivos > 0
-                    ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                    : 'bg-teal-600 hover:bg-teal-700 text-white shadow-teal-700/20'
-                }`}
-              >
-                {docLocal.statusConferencia === 'CONFIRMADO'
-                  ? 'Documento Já Confirmado'
-                  : diagnosticarDocumento(docLocal).erros.length > 0
-                  ? '✓ Aprovar mesmo assim — usar valor final da nota'
-                  : '✓ Conferido — lançar no estoque'}
-              </button>
+          {/* MAIS DADOS (fechado por padrão) */}
+          <details className="bg-white border border-slate-200 rounded-2xl shadow-xs group">
+            <summary className="cursor-pointer list-none px-4 sm:px-5 py-3 flex items-center justify-between text-sm font-bold text-slate-900">
+              <span className="flex items-center gap-2"><Building className="w-4 h-4 text-teal-700" /> Mais dados da nota</span>
+              <span className="text-xs font-semibold text-teal-700 group-open:hidden">Mostrar</span>
+              <span className="text-xs font-semibold text-teal-700 hidden group-open:inline">Esconder</span>
+            </summary>
+            <div className="px-4 sm:px-5 pb-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px] text-slate-500 font-medium">
+              <label className="col-span-2 sm:col-span-1">Tipo
+                <select disabled={!editavel} value={docLocal.tipo} onChange={(e) => handleChangeDoc('tipo', e.target.value)} className={inp + ' mt-1'}>
+                  {Object.entries(TIPOS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </label>
+              <label>Número<input disabled={!editavel} value={docLocal.numero} onChange={(e) => handleChangeDoc('numero', e.target.value)} className={inp + ' mt-1'} /></label>
+              <label>Série<input disabled={!editavel} value={docLocal.serie} onChange={(e) => handleChangeDoc('serie', e.target.value)} className={inp + ' mt-1'} /></label>
+              <label>Emissão<input type="date" disabled={!editavel} value={String(docLocal.dataEmissao || '').slice(0, 10)} onChange={(e) => handleChangeDoc('dataEmissao', e.target.value)} className={inp + ' mt-1'} /></label>
+              <label className="col-span-2">Fornecedor<input disabled={!editavel} value={docLocal.emitente.razaoSocial} onChange={(e) => handleEmitenteChange('razaoSocial', e.target.value)} className={inp + ' mt-1'} /></label>
+              <label className="col-span-2">CNPJ do fornecedor<input disabled={!editavel} value={docLocal.emitente.cnpjCpf} onChange={(e) => handleEmitenteChange('cnpjCpf', e.target.value)} className={inp + ' mt-1 font-mono text-xs'} /></label>
+              <label className="col-span-2 sm:col-span-4">Chave de acesso (44 dígitos)<input disabled={!editavel} value={docLocal.chaveAcesso || ''} placeholder="Não identificada" onChange={(e) => handleChangeDoc('chaveAcesso', e.target.value.replace(/\D/g, ''))} className={inp + ' mt-1 font-mono text-xs'} /></label>
+              <label>Frete<input type="number" step="0.01" disabled={!editavel} value={docLocal.totais.valorFrete || 0} onChange={(e) => handleTotaisChange('valorFrete', parseFloat(e.target.value) || 0)} className={inp + ' mt-1'} /></label>
+              <label>Desconto<input type="number" step="0.01" disabled={!editavel} value={docLocal.totais.valorDesconto || 0} onChange={(e) => handleTotaisChange('valorDesconto', parseFloat(e.target.value) || 0)} className={inp + ' mt-1'} /></label>
+              <label className="col-span-2">Total impresso na nota<input type="number" step="0.01" disabled={!editavel} value={docLocal.totais.valorTotal || 0} onChange={(e) => handleTotalNota(parseFloat(e.target.value) || 0)} className={inp + ' mt-1 font-bold'} /></label>
             </div>
-          </div>
+          </details>
+        </div>
+      </div>
+
+      {/* AÇÕES: fixas no rodapé no celular */}
+      <div className="fixed lg:sticky bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t lg:border border-slate-200 lg:rounded-2xl lg:shadow-md px-4 py-3">
+        <div className="max-w-6xl mx-auto flex items-center gap-3">
+          {editavel ? (
+            <>
+              <button type="button" onClick={() => { const motivo = prompt('Por que rejeitar esta nota?'); if (motivo) { rejeitarDocumento(docLocal.id, motivo); if (googleUser) retirarDoEstoqueDrive(docLocal, 'REJEITADO'); } }}
+                className="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Rejeitar</button>
+              <button type="button" onClick={executarConfirmacao}
+                className={`flex-1 lg:flex-none lg:ml-auto px-6 py-3 rounded-xl text-sm font-bold text-white shadow-sm ${temErros ? 'bg-amber-600 hover:bg-amber-700' : 'bg-teal-600 hover:bg-teal-700'}`}>
+                {temErros ? '✓ Aprovar mesmo assim' : '✓ Conferido — lançar no estoque'}
+                <span className="block text-[10px] font-medium opacity-90">{temErros ? `usa o total de ${formatarMoeda(diagAtual.totalEfetivo)}` : `${docLocal.itens.length} produto(s) · ${formatarMoeda(diagAtual.totalEfetivo)}`}</span>
+              </button>
+            </>
+          ) : docLocal.statusConferencia === 'CONFIRMADO' ? (
+            modalEstornoAberto ? (
+              <>
+                <input autoFocus value={motivoEstorno} onChange={(e) => setMotivoEstorno(e.target.value)} placeholder="Motivo do estorno" className={inp + ' flex-1'} />
+                <button type="button" onClick={() => setModalEstornoAberto(false)} className="px-3 py-3 rounded-xl bg-slate-100 text-xs font-semibold">Cancelar</button>
+                <button type="button" onClick={executarEstorno} className="px-4 py-3 rounded-xl bg-rose-600 text-white text-xs font-bold">Estornar</button>
+              </>
+            ) : (
+              <>
+                <span className="flex-1 text-xs text-emerald-800 font-semibold flex items-center gap-1.5"><CheckCircle className="w-4 h-4" /> Nota conferida e lançada no estoque.</span>
+                <button type="button" onClick={() => setModalEstornoAberto(true)} className="px-4 py-3 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 inline-flex items-center gap-1"><Undo2 className="w-3.5 h-3.5" /> Desfazer lançamento</button>
+              </>
+            )
+          ) : (
+            <span className="text-xs text-slate-500">Esta nota está {stLabel.toLowerCase()}.</span>
+          )}
         </div>
       </div>
     </div>
   );
 };
+
+/** Foto da nota: imagem local, ou pré-visualização do Drive quando a nota veio de outro aparelho. */
+function FotoNota({ doc }: { doc: DocumentoFiscal }) {
+  const [aberta, setAberta] = useState(false);
+  const [ampliada, setAmpliada] = useState(false);
+  const url = doc.metadadosCaptura?.previewUrl || '';
+  const temImagem = url.startsWith('data:image') || url.startsWith('http');
+  const driveId = (doc as any).driveFileId;
+  const conteudo = temImagem ? (
+    <img src={url} alt="Foto da nota" onClick={() => setAmpliada(true)} className="w-full h-auto rounded-xl border border-slate-200 cursor-zoom-in" />
+  ) : driveId ? (
+    <iframe title="Foto da nota no Drive" src={`https://drive.google.com/file/d/${driveId}/preview`} className="w-full h-[480px] rounded-xl border border-slate-200 bg-slate-50" />
+  ) : (
+    <div className="text-xs text-slate-500 text-center py-10">A foto não está disponível neste aparelho.</div>
+  );
+  return (
+    <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-3">
+      <button type="button" onClick={() => setAberta((a) => !a)} className="lg:hidden w-full flex items-center justify-between text-sm font-bold text-slate-900 px-1 py-1">
+        <span>Foto da nota</span><span className="text-xs text-teal-700 font-semibold">{aberta ? 'Esconder' : 'Ver foto'}</span>
+      </button>
+      <div className={`${aberta ? 'block mt-2' : 'hidden'} lg:block`}>{conteudo}</div>
+      {ampliada && temImagem && (
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3" onClick={() => setAmpliada(false)}>
+          <img src={url} alt="Foto da nota ampliada" className="max-h-full max-w-full object-contain" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Uma linha por produto: resumo sempre visível, edição ao tocar. */
+function ItemLinha({ item, produtos, editavel, erros, onCampo, onVinculo, onRemover }: {
+  item: ItemFiscal; produtos: any[]; editavel: boolean; erros: string[];
+  onCampo: (campo: string, valor: any) => void; onVinculo: (v: string) => void; onRemover: () => void;
+}) {
+  const it: any = item;
+  const [aberto, setAberto] = useState(false);
+  const sugestao = !['vinculado', 'novo_produto', 'ignorado'].includes(it.statusVinculo) ? sugerirProduto(it, produtos) : undefined;
+  const vinculado = it.statusVinculo === 'vinculado' ? produtos.find((p) => p.id === it.produtoCadastradoId) : undefined;
+  const pill = sugestao
+    ? ['Sugestão', 'bg-amber-100 text-amber-900']
+    : vinculado
+    ? ['Já cadastrado', 'bg-emerald-100 text-emerald-900']
+    : it.statusVinculo === 'ignorado'
+    ? ['Sem estoque', 'bg-slate-100 text-slate-600']
+    : ['Novo', 'bg-teal-50 text-teal-800'];
+  const nome = vinculado?.nome || it.descricaoPadronizada || it.descricao || 'Item sem nome';
+  const n = 'bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-sm';
+  return (
+    <li className={`px-4 sm:px-5 py-3 ${sugestao || erros.length ? 'bg-amber-50/40' : ''}`}>
+      <button type="button" onClick={() => setAberto((a) => !a)} className="w-full flex items-start justify-between gap-3 text-left">
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold text-slate-900 truncate">{nome}</span>
+          <span className="block text-[11px] text-slate-500 truncate">{it.quantidade} {it.unidade} × {formatarMoeda(it.valorUnitario || 0)}{it.descricao && it.descricao !== nome ? ` · "${it.descricao}"` : ''}</span>
+          {erros.map((e, i) => <span key={i} className="block text-[11px] text-amber-800 font-medium mt-0.5">⚠ {e}</span>)}
+        </span>
+        <span className="shrink-0 text-right">
+          <span className="block text-sm font-bold text-slate-900">{formatarMoeda(it.valorTotal || 0)}</span>
+          <span className={`inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${pill[1]}`}>{pill[0]}</span>
+        </span>
+      </button>
+
+      {(aberto || sugestao) && (
+        <div className="mt-2">
+          {aberto && editavel && (
+            <div className="grid grid-cols-6 gap-2 text-[11px] text-slate-500 font-medium">
+              <label className="col-span-6">Como está na nota<input value={it.descricao || ''} onChange={(e) => onCampo('descricao', e.target.value)} className={n + ' w-full mt-0.5'} /></label>
+              <label className="col-span-2">Qtd<input type="number" step="any" value={it.quantidade} onChange={(e) => onCampo('quantidade', parseFloat(e.target.value) || 0)} className={n + ' w-full mt-0.5'} /></label>
+              <label className="col-span-1">Un.<input value={it.unidade || ''} onChange={(e) => onCampo('unidade', e.target.value)} className={n + ' w-full mt-0.5'} /></label>
+              <label className="col-span-3">Preço unitário (R$)<input type="number" step="0.01" value={it.valorUnitario} onChange={(e) => onCampo('valorUnitario', parseFloat(e.target.value) || 0)} className={n + ' w-full mt-0.5'} /></label>
+            </div>
+          )}
+          <VinculoProduto item={item} produtos={produtos} disabled={!editavel} onEscolher={onVinculo} onNomeNovo={(nome) => onCampo('descricaoPadronizada', nome)} />
+          {aberto && editavel && (
+            <button type="button" onClick={onRemover} className="mt-2 text-[11px] text-rose-600 font-semibold inline-flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /> Remover este item</button>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
