@@ -32,6 +32,8 @@ import {
   Loader2
 } from 'lucide-react';
 import { useGoogleDrive } from '../../context/GoogleDriveContext';
+import { DiagnosticoBox } from '../common/DiagnosticoBox';
+import { diagnosticarDocumento } from '../../utils/diagnostico';
 
 interface ConferenciaScreenProps {
   documentoId: string | null;
@@ -57,6 +59,8 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
     user: googleUser,
     sincronizarDocumento,
     sincronizarEstoque,
+    lancarEntradasPendentes,
+    retirarDoEstoqueDrive,
     isSincronizando: isSincronizandoDrive,
   } = useGoogleDrive();
 
@@ -130,7 +134,6 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
   // Total de bloqueios ativos
   // Nada bloqueia a confirmação: tudo vira aviso claro (produtos novos são cadastrados e pagamento sem parcelas vira à vista)
   const bloqueiosAtivos = 0;
-  const temAvisos = itensSemVinculo.length > 0 || temDivergenciaMatematica || semCondicaoFinanceira;
 
   const handleItemCampo = (idx: number, campo: string, valor: any) => {
     const itens = [...docLocal.itens];
@@ -292,8 +295,9 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
       // Salvar automaticamente na pasta F-NOTAS do Google Drive se logado
       if (googleUser) {
         (async () => {
-          if (!docLocal.driveSincronizado) await sincronizarDocumento(docLocal);
-          if (resultado.movimentos?.length) await sincronizarEstoque(docLocal, resultado.movimentos);
+          const conf = resultado.doc || docLocal;
+          if (!docLocal.driveSincronizado) await sincronizarDocumento(conf);
+          await sincronizarEstoque(conf, resultado.movimentos || []);
         })();
       }
     } else {
@@ -315,6 +319,7 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
     setModalEstornoAberto(false);
     setMotivoEstorno('');
     if (res.sucesso) {
+      if (googleUser) retirarDoEstoqueDrive(docLocal, 'CANCELADO');
       setFeedbackMsg({ tipo: 'sucesso', texto: res.mensagem });
       adicionarToast({
         tipo: 'aviso',
@@ -417,23 +422,17 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
         </div>
       </div>
 
-      {/* 2. ALERTA "Revise antes de confirmar" IDÊNTICO AO FIGMA */}
-      {temAvisos && docLocal.statusConferencia !== 'CONFIRMADO' && (
-        <div className="bg-[#FFF7ED] border border-[#FDBA74] rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 shadow-xs animate-fade-in">
-          <div className="p-1 rounded-full text-amber-600 shrink-0 mt-0.5">
-            <AlertCircle className="w-5 h-5" />
-          </div>
-          <div className="flex-1">
-            <h3 className="font-bold text-amber-950 text-sm tracking-tight">
-              Confira antes de confirmar (nada impede o lançamento)
-            </h3>
-            <ul className="text-xs text-amber-900 mt-1 leading-relaxed list-disc pl-4 space-y-0.5">
-              {itensSemVinculo.length > 0 && <li>{itensSemVinculo.length} produto(s) novo(s) serão cadastrados automaticamente no estoque.</li>}
-              {temDivergenciaMatematica && <li>A soma dos itens ({formatarMoeda(somaItens)}) difere do total da nota ({formatarMoeda(docLocal.totais.valorTotal || 0)}) em {formatarMoeda(diferencaAritmetica)}. Corrija um item ou o total abaixo, se necessário.</li>}
-              {semCondicaoFinanceira && <li>Sem parcelas identificadas: o pagamento será registrado à vista na data da nota.</li>}
-            </ul>
-          </div>
-        </div>
+      {/* 2. DIAGNÓSTICO: motivo, erros com valores e falhas do Drive */}
+      <DiagnosticoBox
+        doc={{ ...docLocal, erroSincronizacao: (documentos.find((d) => d.id === docLocal.id) as any)?.erroSincronizacao } as any}
+        documentos={documentos}
+        onTentarDrive={async () => {
+          if (!docLocal.driveSincronizado) await sincronizarDocumento(docLocal);
+          if (docLocal.statusConferencia === 'PENDENTE') await lancarEntradasPendentes(docLocal);
+        }}
+      />
+      {itensSemVinculo.length > 0 && docLocal.statusConferencia === 'PENDENTE' && (
+        <p className="text-xs text-slate-500 -mt-2 px-1">{itensSemVinculo.length} produto(s) novo(s) serão cadastrados automaticamente.{semCondicaoFinanceira ? ' Sem parcelas: pagamento registrado à vista na data da nota.' : ''}</p>
       )}
 
       {/* Banner de Feedback quando há mensagens */}
@@ -842,7 +841,10 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
               type="button"
               onClick={() => {
                 const motivo = prompt('Informe a justificativa para rejeitar este documento:');
-                if (motivo) rejeitarDocumento(docLocal.id, motivo);
+                if (motivo) {
+                  rejeitarDocumento(docLocal.id, motivo);
+                  if (googleUser) retirarDoEstoqueDrive(docLocal, 'REJEITADO');
+                }
               }}
               className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition"
             >
@@ -864,8 +866,8 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
               >
                 {docLocal.statusConferencia === 'CONFIRMADO'
                   ? 'Documento Já Confirmado'
-                  : bloqueiosAtivos > 0
-                  ? `Resolva os ${bloqueiosAtivos} Bloqueios para Lançar`
+                  : diagnosticarDocumento(docLocal).erros.length > 0
+                  ? '✓ Aprovar mesmo assim — usar valor final da nota'
                   : '✓ Conferido — lançar no estoque'}
               </button>
             </div>

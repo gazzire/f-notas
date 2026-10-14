@@ -1,3 +1,4 @@
+import { diagnosticarDocumento, duplicadoConfirmado } from '../../utils/diagnostico';
 import React, { useState } from 'react';
 import { useFiscal } from '../../context/FiscalContext';
 import { formatarChaveAcesso, formatarCpfCnpj, formatarMoeda } from '../../utils/fiscalValidators';
@@ -234,6 +235,17 @@ export const DocumentosScreen: React.FC<DocumentosScreenProps> = ({ onAbrirConfe
                         {doc.statusConferencia === 'PENDENTE' && <Clock className="w-3 h-3 text-amber-600" />}
                         {doc.statusConferencia}
                       </span>
+                      {(() => {
+                        const dg = diagnosticarDocumento(doc, duplicadoConfirmado(doc, documentos));
+                        const erroDrive = (doc as any).erroSincronizacao;
+                        return (
+                          <div className="mt-1 text-[10px] leading-tight text-slate-500 max-w-[180px] mx-auto">
+                            {dg.motivoEstoque && <div>{dg.motivoEstoque}</div>}
+                            {dg.erros.length > 0 && <div className="text-amber-700 font-semibold" title={dg.erros.map((e) => e.mensagem).join('\n')}>{dg.erros.length} ponto(s) a conferir</div>}
+                            {erroDrive && <div className="text-rose-700 font-semibold" title={erroDrive}>Falha no Drive</div>}
+                          </div>
+                        );
+                      })()}
                     </td>
 
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">

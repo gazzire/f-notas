@@ -12,7 +12,12 @@ import {
   inicializarEstruturaFNotas,
   registrarMovimentosNaPlanilha,
   sincronizarDocumentoComDrive,
+  registrarEntradasPendentes,
+  removerLinhasDoDocumento,
+  atualizarDocumentoNaPlanilha,
+  lerDocumentosDaPlanilha,
 } from '../services/googleDriveService';
+import { explicarErroGoogle } from '../utils/diagnostico';
 import { DocumentoFiscal } from '../types';
 import { useToast } from './ToastContext';
 import { useFiscal } from './FiscalContext';
@@ -30,6 +35,8 @@ interface GoogleDriveContextType {
   sincronizarDocumento: (doc: DocumentoFiscal) => Promise<boolean>;
   sincronizarTodos: (docs?: DocumentoFiscal[]) => Promise<number>;
   sincronizarEstoque: (doc: DocumentoFiscal, movimentos: any[]) => Promise<boolean>;
+  lancarEntradasPendentes: (doc: DocumentoFiscal) => Promise<boolean>;
+  retirarDoEstoqueDrive: (doc: DocumentoFiscal, novoStatus: string) => Promise<boolean>;
 }
 
 const GoogleDriveContext = createContext<GoogleDriveContextType | null>(null);
@@ -47,7 +54,7 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [erroDrive, setErroDrive] = useState<string | null>(null);
 
   const { adicionarToast } = useToast();
-  const { atualizarDocumento, documentos } = useFiscal();
+  const { atualizarDocumento, documentos, importarDocumentos } = useFiscal();
 
   // Salvar metadados da estrutura (IDs e links públicos das pastas, SEM tokens)
   useEffect(() => {
@@ -191,7 +198,19 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
           driveFileUrl: resultado.driveFileUrl,
           driveSincronizado: true,
           driveSincronizadoEm: new Date().toISOString(),
-        });
+          erroSincronizacao: undefined,
+        } as any);
+
+        // Produtos entram na planilha de Estoque como A CONFERIR, com os erros identificados
+        if (doc.statusConferencia === 'PENDENTE' && estruturaAtual.estoqueId) {
+          try {
+            await registrarEntradasPendentes(token, estruturaAtual.estoqueId, { ...doc, driveFileUrl: resultado.driveFileUrl } as any);
+          } catch (e: any) {
+            const msg = `Planilha de Estoque: ${explicarErroGoogle(e)}`;
+            atualizarDocumento(doc.id, { erroSincronizacao: msg } as any);
+            adicionarToast({ tipo: 'erro', titulo: 'Erro na planilha de Estoque', mensagem: msg });
+          }
+        }
 
         adicionarToast({
           tipo: 'sucesso',
@@ -209,8 +228,9 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
         adicionarToast({
           tipo: 'erro',
           titulo: 'Erro ao Salvar no Drive',
-          mensagem: err?.message || 'Falha ao enviar arquivo ou atualizar planilha.',
+          mensagem: explicarErroGoogle(err),
         });
+        atualizarDocumento(doc.id, { erroSincronizacao: `Drive: ${explicarErroGoogle(err)}` } as any);
         return false;
       }
     },
@@ -269,27 +289,99 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
     [documentos, accessToken, user, loginComGoogle, sincronizarDocumento, adicionarToast]
   );
 
-  const sincronizarEstoque = useCallback(
-    async (doc: DocumentoFiscal, movimentos: any[]): Promise<boolean> => {
-      if (!movimentos.length) return true;
+  /** Executa uma ação no Drive com token e estrutura válidos; grava o erro explicado no documento. */
+  const comDrive = useCallback(
+    async (doc: DocumentoFiscal, titulo: string, acao: (token: string, e: EstruturaFNotas) => Promise<void>): Promise<boolean> => {
       const token = await getAccessToken();
-      if (!token || !user) return false;
-      try {
-        let estrutura = estruturaDrive;
-        if (!estrutura?.estoqueId) {
-          estrutura = await inicializarEstruturaFNotas(token);
-          setEstruturaDrive(estrutura);
-        }
-        await registrarMovimentosNaPlanilha(token, estrutura!.estoqueId!, doc, movimentos);
-        adicionarToast({ tipo: 'sucesso', titulo: 'Estoque atualizado no Drive', mensagem: `${movimentos.length} movimentação(ões) registradas na planilha de Estoque.` });
-        return true;
-      } catch (err: any) {
-        adicionarToast({ tipo: 'erro', titulo: 'Erro na planilha de Estoque', mensagem: err?.message || 'Falha ao registrar movimentações.' });
+      if (!token || !user) {
+        const msg = 'A conexão com o Google expirou. Toque em Conectar e tente de novo.';
+        atualizarDocumento(doc.id, { erroSincronizacao: msg } as any);
+        adicionarToast({ tipo: 'aviso', titulo, mensagem: msg, acaoTexto: 'Conectar', onAcao: loginComGoogle });
         return false;
       }
+      let estrutura = estruturaDrive;
+      for (let tentativa = 1; tentativa <= 2; tentativa++) {
+        try {
+          if (!estrutura?.estoqueId || tentativa === 2) {
+            estrutura = await inicializarEstruturaFNotas(token);
+            setEstruturaDrive(estrutura);
+          }
+          await acao(token, estrutura!);
+          atualizarDocumento(doc.id, { erroSincronizacao: undefined } as any);
+          return true;
+        } catch (err: any) {
+          const msg = explicarErroGoogle(err);
+          if (tentativa === 1 && /não encontrada/.test(msg)) continue; // recria a estrutura e tenta de novo
+          console.error(titulo, err);
+          atualizarDocumento(doc.id, { erroSincronizacao: `${titulo}: ${msg}` } as any);
+          adicionarToast({ tipo: 'erro', titulo, mensagem: msg, acaoTexto: /Conectar/.test(msg) ? 'Conectar' : undefined, onAcao: /Conectar/.test(msg) ? loginComGoogle : undefined });
+          return false;
+        }
+      }
+      return false;
     },
-    [accessToken, user, estruturaDrive, adicionarToast]
+    [user, estruturaDrive, atualizarDocumento, adicionarToast, loginComGoogle]
   );
+
+  /** Ao fotografar: produtos entram na planilha de Estoque como A CONFERIR, com os erros identificados. */
+  const lancarEntradasPendentes = useCallback(
+    (doc: DocumentoFiscal) =>
+      comDrive(doc, 'Planilha de Estoque', async (token, e) => {
+        await registrarEntradasPendentes(token, e.estoqueId!, doc);
+      }),
+    [comDrive]
+  );
+
+  /** Ao conferir: troca as linhas A CONFERIR pelas movimentações confirmadas e atualiza o status na planilha de Documentos. */
+  const sincronizarEstoque = useCallback(
+    async (doc: DocumentoFiscal, movimentos: any[]): Promise<boolean> => {
+      const ok = await comDrive(doc, 'Planilha de Estoque', async (token, e) => {
+        if (movimentos.length) await registrarMovimentosNaPlanilha(token, e.estoqueId!, doc, movimentos);
+        else await removerLinhasDoDocumento(token, e.estoqueId!, doc.id, 'G');
+        await atualizarDocumentoNaPlanilha(token, e.planilhaId, { ...doc, statusConferencia: 'CONFIRMADO' } as any);
+      });
+      if (ok && movimentos.length) adicionarToast({ tipo: 'sucesso', titulo: 'Estoque atualizado no Drive', mensagem: `${movimentos.length} produto(s) conferido(s) na planilha de Estoque.` });
+      return ok;
+    },
+    [comDrive, adicionarToast]
+  );
+
+  /** Ao rejeitar/estornar: retira as linhas do estoque e atualiza o status na planilha de Documentos. */
+  const retirarDoEstoqueDrive = useCallback(
+    (doc: DocumentoFiscal, novoStatus: string) =>
+      comDrive(doc, 'Planilha de Estoque', async (token, e) => {
+        await removerLinhasDoDocumento(token, e.estoqueId!, doc.id, 'G');
+        await atualizarDocumentoNaPlanilha(token, e.planilhaId, { ...doc, statusConferencia: novoStatus } as any);
+      }),
+    [comDrive]
+  );
+
+  /** Recupera do Drive notas que não estão neste aparelho (uma vez por sessão). */
+  const [recuperado, setRecuperado] = useState(false);
+  useEffect(() => {
+    if (recuperado || !user || !estruturaDrive?.planilhaId) return;
+    setRecuperado(true);
+    (async () => {
+      try {
+        const token = await getAccessToken();
+        if (!token) return;
+        const doDrive = await lerDocumentosDaPlanilha(token, estruturaDrive.planilhaId);
+        const locais = new Set(documentos.map((d) => d.id));
+        const novos = doDrive.filter((d) => !locais.has(d.id));
+        if (!novos.length) return;
+        importarDocumentos(novos);
+        adicionarToast({ tipo: 'info', titulo: 'Notas recuperadas do Drive', mensagem: `${novos.length} nota(s) lançada(s) em outro aparelho foram trazidas para cá.` });
+        // Garante que as pendentes estejam na planilha de Estoque
+        if (estruturaDrive.estoqueId) {
+          for (const d of novos.filter((x) => x.statusConferencia === 'PENDENTE')) {
+            await registrarEntradasPendentes(token, estruturaDrive.estoqueId, d).catch((e) => console.error(e));
+          }
+        }
+      } catch (err) {
+        console.error('Recuperação do Drive falhou:', err);
+      }
+    })();
+  }, [user, estruturaDrive, recuperado]);
 
   return (
     <GoogleDriveContext.Provider
@@ -306,6 +398,8 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
         sincronizarDocumento,
         sincronizarEstoque,
         sincronizarTodos,
+        lancarEntradasPendentes,
+        retirarDoEstoqueDrive,
       }}
     >
       {children}
