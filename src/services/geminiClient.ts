@@ -7,7 +7,7 @@ async function chamar(path: string, init: RequestInit = {}) {
   const u = auth.currentUser;
   if (!u) throw new Error('Entre com sua conta Google para usar a leitura por IA.');
   const token = await u.getIdToken();
-  const res = await fetch(API_IA + path, { ...init, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(init.headers || {}) } });
+  const res = await fetch(API_IA + path, { ...init, headers: { 'Content-Type': 'application/json', 'X-Fnotas-Token': token, ...(init.headers || {}) } });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(j?.erro || 'Falha no serviço de IA.');
   return j;
