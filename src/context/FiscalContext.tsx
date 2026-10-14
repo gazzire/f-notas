@@ -53,6 +53,8 @@ interface FiscalContextType {
   resetarDadosDemo: () => void;
   encontrarDuplicado: (d: Partial<DocumentoFiscal>) => DocumentoFiscal | undefined;
   importarDocumentos: (docs: DocumentoFiscal[]) => void;
+  exportarDados: () => any;
+  substituirDados: (d: any) => void;
   carregarDemo: () => void;
   limparDemoSeAtivo: () => void;
 }
@@ -265,6 +267,15 @@ export const FiscalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setDocumentos((prev) => [novoDoc, ...prev]);
     registrarLog('DOCUMENTO_RECEBIDO', 'DOCUMENTO', novoId, `Documento nº ${novoDoc.numero} (${novoDoc.tipo}) recebido via ${novoDoc.metadadosCaptura.origem}.`);
     return novoDoc;
+  };
+
+  const exportarDados = () => ({ documentos, produtos, movimentosEstoque, titulosFinanceiros, logsAuditoria });
+  const substituirDados = (d: any) => {
+    setDocumentos(d?.documentos || []);
+    setProdutos(d?.produtos || []);
+    setMovimentosEstoque(d?.movimentosEstoque || []);
+    setTitulosFinanceiros(d?.titulosFinanceiros || []);
+    setLogsAuditoria(d?.logsAuditoria || []);
   };
 
   const importarDocumentos = (docs: DocumentoFiscal[]) => {
@@ -763,6 +774,8 @@ export const FiscalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         rejeitarDocumento,
         estornarDocumento,
         importarDocumentos,
+        exportarDados,
+        substituirDados,
         cadastrarProduto,
         atualizarProduto,
         ajustarEstoqueManual,

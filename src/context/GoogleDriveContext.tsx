@@ -16,6 +16,11 @@ import {
   removerLinhasDoDocumento,
   atualizarDocumentoNaPlanilha,
   lerDocumentosDaPlanilha,
+  moverTudoParaLixeira,
+  restaurarDaLixeira,
+  esvaziarLixeiraDrive,
+  lerControle,
+  PacoteLixeira,
 } from '../services/googleDriveService';
 import { explicarErroGoogle } from '../utils/diagnostico';
 import { DocumentoFiscal } from '../types';
@@ -37,6 +42,10 @@ interface GoogleDriveContextType {
   sincronizarEstoque: (doc: DocumentoFiscal, movimentos: any[]) => Promise<boolean>;
   lancarEntradasPendentes: (doc: DocumentoFiscal) => Promise<boolean>;
   driveAtivo: boolean;
+  lixeira: PacoteLixeira | null;
+  apagarTudo: () => Promise<{ ok: boolean; mensagem: string }>;
+  restaurarLixeira: () => Promise<{ ok: boolean; mensagem: string }>;
+  esvaziarLixeira: () => Promise<{ ok: boolean; mensagem: string }>;
   retirarDoEstoqueDrive: (doc: DocumentoFiscal, novoStatus: string) => Promise<boolean>;
 }
 
@@ -55,7 +64,7 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [erroDrive, setErroDrive] = useState<string | null>(null);
 
   const { adicionarToast } = useToast();
-  const { atualizarDocumento, documentos, importarDocumentos } = useFiscal();
+  const { atualizarDocumento, documentos, importarDocumentos, exportarDados, substituirDados } = useFiscal();
 
   // Salvar metadados da estrutura (IDs e links públicos das pastas, SEM tokens)
   useEffect(() => {
@@ -373,6 +382,22 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
       try {
         const token = await getAccessToken();
         if (!token) { setRecuperado(false); return; }
+        if (!estruturaDrive.lixeiraId) {
+          inicializarEstruturaFNotas(token).then(setEstruturaDrive).catch(() => {});
+        }
+        // Limpeza feita em outro aparelho: leva os dados locais para a Lixeira e não reimporta
+        const ctrl = await lerControle(token, estruturaDrive).catch(() => ({}));
+        if (ctrl?.resetEm && ctrl.resetEm > (localStorage.getItem('fiscalflow_reset_aplicado_v2') || '')) {
+          localStorage.setItem('fiscalflow_reset_aplicado_v2', ctrl.resetEm);
+          const dados = exportarDados();
+          if (dados.documentos.length || dados.produtos.length) {
+            const local = { criadoEm: new Date().toISOString(), dadosApp: semFotos(dados), linhasDocumentos: [], linhasEstoque: [], imagens: [] };
+            guardarLixeira(local as any);
+            substituirDados({});
+            adicionarToast({ tipo: 'info', titulo: 'Dados limpos em outro aparelho', mensagem: 'Os dados deste aparelho foram para a Lixeira (Configurações → Limpeza de dados).' });
+          }
+          return;
+        }
         const doDrive = await lerDocumentosDaPlanilha(token, estruturaDrive.planilhaId);
         const locais = new Set(documentos.map((d) => d.id));
         const novos = doDrive.filter((d) => !locais.has(d.id));
@@ -390,6 +415,70 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
       }
     })();
   }, [user, estruturaDrive, recuperado, driveAtivo]);
+
+  // ===================== LIXEIRA =====================
+  const LIX_KEY = 'fiscalflow_lixeira_v2';
+  const RESET_KEY = 'fiscalflow_reset_aplicado_v2';
+  const [lixeira, setLixeira] = useState<PacoteLixeira | null>(() => {
+    try {
+      const p = JSON.parse(localStorage.getItem(LIX_KEY) || 'null');
+      if (p && Date.now() - new Date(p.criadoEm).getTime() > 30 * 86400000) { localStorage.removeItem(LIX_KEY); return null; }
+      return p;
+    } catch { return null; }
+  });
+  const guardarLixeira = (p: PacoteLixeira | null) => {
+    setLixeira(p);
+    try { p ? localStorage.setItem(LIX_KEY, JSON.stringify(p)) : localStorage.removeItem(LIX_KEY); } catch (e) { console.error('Lixeira local cheia', e); }
+  };
+  const semFotos = (d: any) => ({
+    ...d,
+    documentos: (d.documentos || []).map((x: any) => ({ ...x, metadadosCaptura: { ...(x.metadadosCaptura || {}), previewUrl: '' } })),
+  });
+
+  const apagarTudo = useCallback(async () => {
+    const dados = semFotos(exportarDados());
+    const token = await getAccessToken();
+    let pacote: PacoteLixeira = { criadoEm: new Date().toISOString(), dadosApp: dados, linhasDocumentos: [], linhasEstoque: [], imagens: [] };
+    let aviso = '';
+    if (token && user && estruturaDrive) {
+      try {
+        pacote = await moverTudoParaLixeira(token, estruturaDrive, dados);
+      } catch (err) {
+        return { ok: false, mensagem: `Nada foi apagado. ${explicarErroGoogle(err)}` };
+      }
+    } else {
+      aviso = ' O Drive está desconectado: só os dados deste aparelho foram para a Lixeira. Reconecte e repita para limpar o Drive.';
+    }
+    substituirDados({});
+    guardarLixeira({ ...pacote, dadosApp: dados });
+    localStorage.setItem(RESET_KEY, pacote.criadoEm);
+    setRecuperado(true);
+    return { ok: true, mensagem: `Tudo foi para a Lixeira: ${dados.documentos.length} nota(s), ${pacote.imagens.length} foto(s) movidas para F-NOTAS/LIXEIRA.${aviso}` };
+  }, [exportarDados, substituirDados, user, estruturaDrive]);
+
+  const restaurarLixeira = useCallback(async () => {
+    if (!lixeira) return { ok: false, mensagem: 'A Lixeira está vazia.' };
+    const token = await getAccessToken();
+    if (token && user && estruturaDrive && (lixeira.imagens.length || lixeira.linhasDocumentos.length)) {
+      try { await restaurarDaLixeira(token, estruturaDrive, lixeira); } catch (err) { return { ok: false, mensagem: explicarErroGoogle(err) }; }
+    } else if (lixeira.imagens.length || lixeira.linhasDocumentos.length) {
+      return { ok: false, mensagem: 'Reconecte o Drive para restaurar as fotos e planilhas junto com os dados.' };
+    }
+    substituirDados(lixeira.dadosApp);
+    guardarLixeira(null);
+    return { ok: true, mensagem: 'Dados restaurados: notas, produtos, fotos e planilhas voltaram.' };
+  }, [lixeira, user, estruturaDrive, substituirDados]);
+
+  const esvaziarLixeira = useCallback(async () => {
+    const token = await getAccessToken();
+    if (token && user && estruturaDrive) {
+      try { await esvaziarLixeiraDrive(token, estruturaDrive); } catch (err) { return { ok: false, mensagem: explicarErroGoogle(err) }; }
+    } else if (lixeira?.imagens.length) {
+      return { ok: false, mensagem: 'Reconecte o Drive para excluir as fotos da pasta LIXEIRA.' };
+    }
+    guardarLixeira(null);
+    return { ok: true, mensagem: 'Lixeira esvaziada. As fotos foram para a lixeira do Google Drive (recuperáveis lá por 30 dias).' };
+  }, [user, estruturaDrive, lixeira]);
 
   return (
     <GoogleDriveContext.Provider
@@ -409,6 +498,10 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
         lancarEntradasPendentes,
         retirarDoEstoqueDrive,
         driveAtivo,
+        lixeira,
+        apagarTudo,
+        restaurarLixeira,
+        esvaziarLixeira,
       }}
     >
       {children}
