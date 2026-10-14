@@ -31,8 +31,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onContinuarSemLogin })
         </div>
 
         <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 border border-slate-800 text-[11px] text-slate-400 font-medium">
-          <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-pulse" />
-          IA + Drive
+          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+          IA + N + F
         </div>
       </header>
 
