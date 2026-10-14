@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { useGoogleDrive } from '../../context/GoogleDriveContext';
 import { DiagnosticoBox } from '../common/DiagnosticoBox';
+import { VinculoProduto, sugerirProduto } from '../conferencia/VinculoProduto';
 import { diagnosticarDocumento } from '../../utils/diagnostico';
 
 interface ConferenciaScreenProps {
@@ -216,6 +217,25 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
     setDocLocal({ ...docLocal, itens: novosItens });
     atualizarDocumento(docLocal.id, { itens: novosItens });
   };
+
+  const sugestoesPendentes = docLocal.itens
+    .map((it, idx) => ({ idx, p: !['vinculado', 'novo_produto', 'ignorado'].includes(it.statusVinculo as any) ? sugerirProduto(it, produtos) : undefined }))
+    .filter((x) => x.p);
+  const aplicarVinculos = (f: (it: any, idx: number) => any) => {
+    const itens = docLocal.itens.map((it, idx) => f({ ...it }, idx));
+    setDocLocal({ ...docLocal, itens });
+    atualizarDocumento(docLocal.id, { itens });
+  };
+  const aceitarSugestoes = () => {
+    const mapa = new Map(sugestoesPendentes.map((x) => [x.idx, x.p!]));
+    aplicarVinculos((it, idx) => {
+      const p = mapa.get(idx);
+      return p ? { ...it, statusVinculo: 'vinculado', produtoCadastradoId: p.id, produtoCadastradoNome: p.nome, controlarEstoque: p.controlarEstoque } : it;
+    });
+    adicionarToast({ tipo: 'sucesso', titulo: 'Sugestões aceitas', mensagem: `${mapa.size} item(ns) vinculado(s) a produtos já cadastrados.` });
+  };
+  const todosComoNovos = () =>
+    aplicarVinculos((it) => (it.statusVinculo === 'vinculado' || it.statusVinculo === 'ignorado' ? it : { ...it, statusVinculo: 'novo_produto', produtoCadastradoId: undefined, controlarEstoque: true }));
 
   const handleTotaisChange = (campo: string, valor: number) => {
     const totais = { ...docLocal.totais, [campo]: valor };
@@ -636,6 +656,12 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
                 <span className="flex items-center gap-1">Total da nota: R$
                   <input type="number" step="0.01" value={docLocal.totais.valorTotal || 0} onChange={(e) => handleTotalNota(parseFloat(e.target.value) || 0)} disabled={docLocal.statusConferencia === 'CONFIRMADO'} className="w-24 bg-white border border-slate-200 rounded-md px-1.5 py-0.5 text-slate-900 font-bold" />
                 </span>
+                {docLocal.statusConferencia !== 'CONFIRMADO' && sugestoesPendentes.length > 0 && (
+                  <button type="button" onClick={aceitarSugestoes} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-semibold border border-amber-300">Aceitar sugestões ({sugestoesPendentes.length})</button>
+                )}
+                {docLocal.statusConferencia !== 'CONFIRMADO' && (
+                  <button type="button" onClick={todosComoNovos} className="inline-flex items-center gap-1 text-slate-600 font-semibold hover:underline">Todos como novos</button>
+                )}
                 {docLocal.statusConferencia !== 'CONFIRMADO' && (
                   <button type="button" onClick={handleAdicionarItem} className="inline-flex items-center gap-1 text-teal-700 font-semibold hover:underline"><Plus className="w-3.5 h-3.5" /> Adicionar item</button>
                 )}
@@ -645,8 +671,7 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
             <div className="space-y-3">
               {docLocal.itens.map((item, idx) => {
                 const pendenteVinculo =
-                  item.statusVinculo === 'pendente' ||
-                  (!item.produtoCadastradoId && item.statusVinculo !== 'novo_produto' && item.statusVinculo !== 'ignorado');
+                  !['vinculado', 'novo_produto', 'ignorado'].includes(item.statusVinculo as any) && !!sugerirProduto(item, produtos);
 
                 return (
                   <div
@@ -662,11 +687,7 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
                         <div className="flex items-center gap-2">
                           <input value={item.descricao} onChange={(e) => handleItemCampo(idx, 'descricao', e.target.value)} disabled={docLocal.statusConferencia === 'CONFIRMADO'}
                             className="font-bold text-slate-900 bg-white border border-slate-200 rounded-lg px-2 py-1 w-full min-w-0 sm:min-w-[260px]" />
-                          {pendenteVinculo && (
-                            <span className="px-2 py-0.5 rounded-full bg-[#FFF7ED] text-[#C2410C] border border-[#FDBA74] text-[10px] font-bold">
-                              Produto novo
-                            </span>
-                          )}
+
                         </div>
                         <div className="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-1.5">
                           Qtd <input type="number" step="any" value={item.quantidade} onChange={(e) => handleItemCampo(idx, 'quantidade', parseFloat(e.target.value) || 0)} disabled={docLocal.statusConferencia === 'CONFIRMADO'} className="w-16 bg-white border border-slate-200 rounded-md px-1.5 py-0.5" />
@@ -685,40 +706,13 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
                       </div>
                     </div>
 
-                    {/* Vínculo de estoque */}
-                    <div className="mt-2.5 pt-2 border-t border-slate-200/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-1.5 text-slate-600">
-                        <Link className="w-3.5 h-3.5 text-teal-700 shrink-0" />
-                        <span className="text-[11px] font-medium">Vincular a:</span>
-                      </div>
-
-                      <select
-                        value={
-                          item.statusVinculo === 'novo_produto'
-                            ? 'novo'
-                            : item.statusVinculo === 'ignorado'
-                            ? 'ignorar'
-                            : item.produtoCadastradoId || ''
-                        }
-                        onChange={(e) => handleItemVinculoChange(idx, e.target.value)}
-                        className={`bg-white border rounded-lg px-2.5 py-1 text-xs text-slate-900 focus:outline-none ${
-                          pendenteVinculo
-                            ? 'border-[#FDBA74] text-[#C2410C] font-semibold'
-                            : 'border-slate-300'
-                        }`}
-                      >
-                        <option value="">-- Selecione um produto para resolver --</option>
-                        <option value="novo">➕ Cadastrar como NOVO produto no estoque</option>
-                        <option value="ignorar">🚫 Não controlar estoque (Consumo/Serviço)</option>
-                        <optgroup label="Catálogo Cadastrado">
-                          {produtos.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.codigo} - {p.nome} (Saldo atual: {p.estoqueAtual} {p.unidade})
-                            </option>
-                          ))}
-                        </optgroup>
-                      </select>
-                    </div>
+                    <VinculoProduto
+                      item={item}
+                      produtos={produtos}
+                      disabled={docLocal.statusConferencia === 'CONFIRMADO'}
+                      onEscolher={(v) => handleItemVinculoChange(idx, v)}
+                      onNomeNovo={(nome) => handleItemCampo(idx, 'descricaoPadronizada', nome)}
+                    />
                   </div>
                 );
               })}
