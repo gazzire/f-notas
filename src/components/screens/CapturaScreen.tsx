@@ -45,7 +45,7 @@ export const CapturaScreen: React.FC<CapturaScreenProps> = ({
 }) => {
   const { adicionarDocumento, produtos, encontrarDuplicado } = useFiscal();
   const { adicionarToast } = useToast();
-  const { user: googleUser, estruturaDrive, sincronizarDocumento } = useGoogleDrive();
+  const { user: googleUser, estruturaDrive, sincronizarDocumento, driveAtivo, loginComGoogle } = useGoogleDrive();
 
   // Estados de Fotos e Pré-visualização
   const [fotosCapturadas, setFotosCapturadas] = useState<FotoItem[]>([]);
@@ -423,12 +423,14 @@ export const CapturaScreen: React.FC<CapturaScreenProps> = ({
         <div className="flex items-center gap-2">
           <HardDrive className="w-4 h-4 text-teal-400 shrink-0" />
           <span className="truncate">
-            {googleUser ? (
+            {googleUser && driveAtivo ? (
               <>
                 Conectado: <strong>F-NOTAS</strong> salvará foto e planilha
               </>
             ) : (
-              'Arquivamento no Google Drive ativo para sua sessão'
+              <button type="button" onClick={() => loginComGoogle()} className="text-amber-300 font-semibold underline">
+                Drive desconectado: as notas ficam no aparelho até você tocar aqui para reconectar
+              </button>
             )}
           </span>
         </div>
