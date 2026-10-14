@@ -175,8 +175,8 @@ export const FiscalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       serie: docPartial.serie || '1',
       chaveAcesso: docPartial.chaveAcesso,
       dataEmissao: docPartial.dataEmissao || agora.split('T')[0],
-      emitente: docPartial.emitente || { cnpjCpf: '', razaoSocial: '' },
-      destinatario: docPartial.destinatario || { cnpjCpf: '', razaoSocial: '' },
+      emitente: { cnpjCpf: '', razaoSocial: '', ...(docPartial.emitente || {}) } as any,
+      destinatario: { cnpjCpf: '', razaoSocial: '', ...(docPartial.destinatario || {}) } as any,
       itens: (docPartial.itens || []).map((item, idx) => ({
         ...item,
         id: item.id || `item-${novoId}-${idx}`,
@@ -197,7 +197,7 @@ export const FiscalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         outrasDespesas: 0,
         valorTotal: 0,
       },
-      cobranca: docPartial.cobranca || {
+      cobranca: docPartial.cobranca ? Object.assign({ formaPagamento: '', condicao: 'A_VISTA' }, docPartial.cobranca, { parcelas: (docPartial.cobranca as any).parcelas || [] }) as any : {
         formaPagamento: 'BOLETO',
         condicao: 'A_VISTA',
         parcelas: [{ numero: 1, vencimento: agora.split('T')[0], valor: 0 }],

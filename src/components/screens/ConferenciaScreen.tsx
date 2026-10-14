@@ -60,8 +60,11 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
     isSincronizando: isSincronizandoDrive,
   } = useGoogleDrive();
 
+  // Fixa o documento aberto: depois de confirmar, a tela não pula para outra nota
+  const idFixoRef = React.useRef<string | null>(null);
+  if (documentoId) idFixoRef.current = documentoId;
   const docAtivo =
-    documentos.find((d) => d.id === documentoId) ||
+    documentos.find((d) => d.id === (documentoId || idFixoRef.current)) ||
     documentos.find((d) => d.statusConferencia === 'PENDENTE') ||
     documentos[0];
 
@@ -73,7 +76,15 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
 
   useEffect(() => {
     if (docAtivo) {
-      setDocLocal(JSON.parse(JSON.stringify(docAtivo)));
+      idFixoRef.current = docAtivo.id;
+      const d: any = JSON.parse(JSON.stringify(docAtivo));
+      d.emitente = { cnpjCpf: '', razaoSocial: '', ...(d.emitente || {}) };
+      d.destinatario = { cnpjCpf: '', razaoSocial: '', ...(d.destinatario || {}) };
+      d.totais = { valorProdutos: 0, valorFrete: 0, valorSeguro: 0, valorDesconto: 0, outrasDespesas: 0, valorTotal: 0, ...(d.totais || {}) };
+      d.cobranca = { formaPagamento: '', condicao: 'A_VISTA', ...(d.cobranca || {}), parcelas: (d.cobranca && d.cobranca.parcelas) || [] };
+      d.itens = (d.itens || []).map((it: any) => ({ quantidade: 0, valorUnitario: 0, valorTotal: 0, unidade: 'UN', descricao: '', ...it }));
+      d.inconsistencias = d.inconsistencias || [];
+      setDocLocal(d);
       setFeedbackMsg(null);
     }
   }, [docAtivo?.id]);
@@ -846,7 +857,7 @@ export const ConferenciaScreen: React.FC<ConferenciaScreenProps> = ({
                   ? 'Documento Já Confirmado'
                   : bloqueiosAtivos > 0
                   ? `Resolva os ${bloqueiosAtivos} Bloqueios para Lançar`
-                  : 'Confirmar e lançar no estoque'}
+                  : '✓ Conferido — lançar no estoque'}
               </button>
             </div>
           </div>
