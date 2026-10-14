@@ -35,7 +35,7 @@ interface FiscalContextType {
   // Ações de Documentos e Conferência
   adicionarDocumento: (doc: Partial<DocumentoFiscal>) => DocumentoFiscal;
   atualizarDocumento: (id: string, updates: Partial<DocumentoFiscal>) => void;
-  confirmarDocumento: (id: string) => { sucesso: boolean; mensagem: string; movimentos?: MovimentoEstoque[] };
+  confirmarDocumento: (id: string) => { sucesso: boolean; mensagem: string; movimentos?: MovimentoEstoque[]; doc?: DocumentoFiscal };
   rejeitarDocumento: (id: string, motivo: string) => void;
   estornarDocumento: (id: string, motivo: string) => { sucesso: boolean; mensagem: string };
   
@@ -52,6 +52,7 @@ interface FiscalContextType {
   registrarLog: (acao: string, entidade: LogAuditoria['entidade'], entidadeId: string, detalhes: string) => void;
   resetarDadosDemo: () => void;
   encontrarDuplicado: (d: Partial<DocumentoFiscal>) => DocumentoFiscal | undefined;
+  importarDocumentos: (docs: DocumentoFiscal[]) => void;
   carregarDemo: () => void;
   limparDemoSeAtivo: () => void;
 }
@@ -266,6 +267,13 @@ export const FiscalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return novoDoc;
   };
 
+  const importarDocumentos = (docs: DocumentoFiscal[]) => {
+    setDocumentos((prev) => {
+      const ids = new Set(prev.map((d) => d.id));
+      return [...prev, ...docs.filter((d) => !ids.has(d.id))];
+    });
+  };
+
   const atualizarDocumento = (id: string, updates: Partial<DocumentoFiscal>) => {
     setDocumentos((prev) =>
       prev.map((doc) => {
@@ -305,9 +313,10 @@ export const FiscalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Confirmação transacional e idempotente
-  const confirmarDocumento = (id: string): { sucesso: boolean; mensagem: string; movimentos?: MovimentoEstoque[] } => {
-    const doc = documentos.find((d) => d.id === id);
-    if (!doc) return { sucesso: false, mensagem: 'Documento não encontrado.' };
+  const confirmarDocumento = (id: string): { sucesso: boolean; mensagem: string; movimentos?: MovimentoEstoque[]; doc?: DocumentoFiscal } => {
+    const docOrig = documentos.find((d) => d.id === id);
+    if (!docOrig) return { sucesso: false, mensagem: 'Documento não encontrado.' };
+    let doc: DocumentoFiscal = docOrig;
 
     if (doc.statusConferencia === 'CONFIRMADO') {
       return {
@@ -324,13 +333,20 @@ export const FiscalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
     }
 
-    // Verificar se há erros impeditivos
-    const errosBloqueantes = doc.inconsistencias.filter((i) => i.tipo === 'erro');
-    if (errosBloqueantes.length > 0) {
-      return {
-        sucesso: false,
-        mensagem: `Não é possível confirmar: existem ${errosBloqueantes.length} erro(s) impeditivo(s) que precisam de resolução na conferência.`,
-      };
+    // Nunca trava: completa o que estiver ilegível priorizando o valor final da nota (botão master)
+    {
+      const n = (x: any) => (typeof x === 'number' && isFinite(x) ? x : 0);
+      const itens = doc.itens.map((it) => {
+        let q = n(it.quantidade), u = n(it.valorUnitario), t = n(it.valorTotal);
+        if (!q && u && t) q = Math.round((t / u) * 1000) / 1000;
+        if (!q) q = 1;
+        if (!u && t) u = t / q;
+        if (!t && u) t = q * u;
+        return { ...it, quantidade: q, valorUnitario: u, valorTotal: t };
+      });
+      const soma = itens.reduce((a, it) => a + it.valorTotal, 0);
+      const totais = { ...doc.totais, valorTotal: n(doc.totais?.valorTotal) || soma };
+      doc = { ...doc, itens, totais };
     }
 
     const agora = new Date().toISOString();
@@ -475,6 +491,8 @@ export const FiscalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ? {
               ...d,
               statusConferencia: 'CONFIRMADO',
+              itens: doc!.itens,
+              totais: doc!.totais,
               dataAtualizacao: agora,
               lancamentoRealizado: {
                 dataLancamento: agora,
@@ -498,6 +516,7 @@ export const FiscalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       sucesso: true,
       mensagem: `Documento nº ${doc.numero} confirmado com sucesso! Estoque e financeiro atualizados com total rastreabilidade.`,
       movimentos: novosMovimentos,
+      doc: { ...doc, statusConferencia: 'CONFIRMADO' } as DocumentoFiscal,
     };
   };
 
@@ -743,6 +762,7 @@ export const FiscalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         confirmarDocumento,
         rejeitarDocumento,
         estornarDocumento,
+        importarDocumentos,
         cadastrarProduto,
         atualizarProduto,
         ajustarEstoqueManual,

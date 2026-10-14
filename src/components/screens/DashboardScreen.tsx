@@ -1,6 +1,7 @@
 import React from 'react';
 import { useFiscal } from '../../context/FiscalContext';
 import { formatarMoeda } from '../../utils/fiscalValidators';
+import { diagnosticarDocumento } from '../../utils/diagnostico';
 import {
   TrendingUp,
   TrendingDown,
@@ -58,6 +59,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavegarPara 
 
   // 4. Documentos Pendentes de Conferência
   const docsPendentes = documentos.filter((d) => d.statusConferencia === 'PENDENTE');
+  const valorPendente = docsPendentes.reduce((a, d) => a + diagnosticarDocumento(d).totalEfetivo, 0);
+  const pontosPendentes = docsPendentes.reduce((a, d) => a + diagnosticarDocumento(d).erros.length, 0);
+  const falhasDrive = documentos.filter((d) => (d as any).erroSincronizacao).length;
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -70,10 +74,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavegarPara 
             </div>
             <div>
               <h3 className="font-bold text-amber-950 text-base">
-                {docsPendentes.length} Documento(s) Aguardando Conferência
+                {docsPendentes.length} nota(s) não lançada(s) · {formatarMoeda(valorPendente)}
               </h3>
               <p className="text-xs text-amber-900 mt-0.5">
-                Nenhum lançamento foi efetuado no estoque ou financeiro. Faça a validação dos dados para liberar as movimentações.
+                Motivo: aguardando conferência. Os produtos já estão na planilha de Estoque como "A conferir".
+                {pontosPendentes > 0 && ` ${pontosPendentes} ponto(s) identificado(s) para revisar.`}
+                {falhasDrive > 0 && ` ${falhasDrive} nota(s) com falha de gravação no Drive.`}
               </p>
             </div>
           </div>
@@ -143,7 +149,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavegarPara 
         {/* Card 4: Compras Totais de Documentos Fiscais */}
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
           <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>Compras Lançadas (NF-e)</span>
+            <span>Compras Lançadas</span>
             <div className="p-2 bg-purple-50 rounded-xl text-purple-600">
               <TrendingDown className="w-4 h-4" />
             </div>
@@ -152,7 +158,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onNavegarPara 
             {formatarMoeda(totalCompras)}
           </div>
           <div className="text-[11px] text-slate-500 mt-2">
-            {docsConfirmados.filter((d) => d.operacao === 'COMPRA').length} notas fiscais auditadas
+            {docsConfirmados.filter((d) => d.operacao === 'COMPRA').length} nota(s) conferida(s)
+            {docsPendentes.length > 0 && <span className="block text-amber-700 font-semibold">+ {formatarMoeda(valorPendente)} aguardando conferência</span>}
           </div>
         </div>
       </div>

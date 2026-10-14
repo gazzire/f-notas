@@ -1,4 +1,5 @@
 import { DocumentoFiscal } from '../types';
+import { diagnosticarDocumento, textoErrosItem } from '../utils/diagnostico';
 
 export interface EstruturaFNotas {
   fNotasId: string;
@@ -24,7 +25,7 @@ const CABECALHOS_PLANILHA = [
 const CABECALHOS_ESTOQUE = [
   'ID Movimento', 'Data Movimentação', 'Produto', 'Categoria Produto', 'Código de Barras', 'Fornecedor',
   'ID Documento Origem', 'Nº Documento', 'Tipo Movimentação', 'Quantidade', 'Unidade', 'Custo Unitário',
-  'Custo Total', 'Saldo Calculado', 'Link Documento (Drive)', 'Status Conferência',
+  'Custo Total', 'Saldo Calculado', 'Link Documento (Drive)', 'Status Conferência', 'Erros / Avisos',
 ];
 const NI = 'não identificado';
 const v = (x: any) => (x === undefined || x === null || x === '' ? NI : x);
@@ -426,12 +427,16 @@ export async function registrarMovimentosNaPlanilha(
   movimentos: any[]
 ): Promise<void> {
   if (!movimentos.length) return;
+  await garantirCabecalhoEstoque(accessToken, estoqueId);
+  await removerLinhasDoDocumento(accessToken, estoqueId, doc.id, 'G');
+  const diag = diagnosticarDocumento(doc);
   const linhas = movimentos.map((m) => {
     const it: any = doc.itens.find((i: any) => i.produtoCadastradoId === m.produtoId || i.descricao === m.produtoNome) || {};
     return [
       m.id, new Date(m.data).toLocaleString('pt-BR'), v(m.produtoNome), v(it.categoriaProduto), v(it.codigoBarras),
       v(doc.emitente?.razaoSocial), doc.id, v(doc.numero), m.tipo, m.quantidade, v(it.unidade), m.custoUnitario,
-      m.valorTotal, m.saldoResultante, (doc as any).driveFileUrl || NI, 'CONFIRMADO',
+      m.valorTotal, m.saldoResultante, (doc as any).driveFileUrl || NI, 'CONFERIDO',
+      textoErrosItem(diag, Math.max(0, doc.itens.indexOf(it))),
     ];
   });
   const res = await fetch(
@@ -443,4 +448,114 @@ export async function registrarMovimentosNaPlanilha(
     }
   );
   if (!res.ok) throw new Error(`Erro ao registrar estoque na planilha: ${await res.text()}`);
+}
+
+const API = 'https://sheets.googleapis.com/v4/spreadsheets/';
+const cabecalhoOk = new Set<string>();
+
+async function garantirCabecalhoEstoque(token: string, id: string) {
+  if (cabecalhoOk.has(id)) return;
+  const res = await fetch(`${API}${id}/values/A1:Q1?valueInputOption=RAW`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ values: [CABECALHOS_ESTOQUE] }),
+  });
+  if (!res.ok) throw new Error(`Erro ao preparar planilha de Estoque: ${await res.text()}`);
+  cabecalhoOk.add(id);
+}
+
+/** Lê uma coluna inteira (ex.: 'A') e devolve os valores. */
+async function lerColuna(token: string, id: string, col: string): Promise<string[]> {
+  const res = await fetch(`${API}${id}/values/${col}:${col}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) throw new Error(`Erro ao ler planilha: ${await res.text()}`);
+  const j = await res.json();
+  return (j.values || []).map((r: any[]) => String(r[0] ?? ''));
+}
+
+/** Remove da planilha as linhas cujo valor na coluna informada é o ID do documento. */
+export async function removerLinhasDoDocumento(token: string, id: string, docId: string, col: string): Promise<number> {
+  const valores = await lerColuna(token, id, col);
+  const linhas = valores.map((v, i) => (v === docId ? i : -1)).filter((i) => i > 0).reverse();
+  if (!linhas.length) return 0;
+  const meta = await fetch(`${API}${id}?fields=sheets.properties.sheetId`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!meta.ok) throw new Error(`Erro ao ler planilha: ${await meta.text()}`);
+  const sheetId = (await meta.json()).sheets?.[0]?.properties?.sheetId ?? 0;
+  const res = await fetch(`${API}${id}:batchUpdate`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      requests: linhas.map((i) => ({ deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: i, endIndex: i + 1 } } })),
+    }),
+  });
+  if (!res.ok) throw new Error(`Erro ao atualizar planilha: ${await res.text()}`);
+  return linhas.length;
+}
+
+/** Lança na planilha de Estoque as entradas de um documento ainda não conferido (status A CONFERIR). */
+export async function registrarEntradasPendentes(token: string, estoqueId: string, doc: DocumentoFiscal): Promise<number> {
+  const d: any = doc;
+  if (d.movimentaEstoque === false) return 0;
+  await garantirCabecalhoEstoque(token, estoqueId);
+  await removerLinhasDoDocumento(token, estoqueId, doc.id, 'G');
+  const diag = diagnosticarDocumento(doc);
+  const tipo = doc.operacao === 'VENDA' ? 'SAIDA' : 'ENTRADA';
+  const linhas = (doc.itens || [])
+    .map((it: any, i) => (it.controlarEstoque === false ? null : [
+      `pend-${doc.id}-${i}`, new Date().toLocaleString('pt-BR'), v(it.descricaoPadronizada || it.descricao), v(it.categoriaProduto),
+      v(it.codigoBarras), v(doc.emitente?.razaoSocial), doc.id, v(doc.numero), tipo, v(it.quantidade), v(it.unidade),
+      v(it.valorUnitario), v(it.valorTotal), 'após conferência', d.driveFileUrl || NI, 'A CONFERIR', textoErrosItem(diag, i),
+    ]))
+    .filter(Boolean);
+  if (!linhas.length) return 0;
+  const res = await fetch(`${API}${estoqueId}/values/A1:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ values: linhas }),
+  });
+  if (!res.ok) throw new Error(`Erro ao registrar estoque na planilha: ${await res.text()}`);
+  return linhas.length;
+}
+
+/** Atualiza a planilha de Documentos: troca as linhas do documento pela versão atual (status, valores). */
+export async function atualizarDocumentoNaPlanilha(token: string, planilhaId: string, doc: DocumentoFiscal): Promise<void> {
+  await removerLinhasDoDocumento(token, planilhaId, doc.id, 'A');
+  await registrarNotaNaPlanilha(token, planilhaId, doc, (doc as any).driveFileUrl || NI, (doc as any).driveFileId || '');
+}
+
+/** Lê a planilha de Documentos e reconstrói os documentos (para recuperar em outro aparelho). */
+export async function lerDocumentosDaPlanilha(token: string, planilhaId: string): Promise<any[]> {
+  const res = await fetch(`${API}${planilhaId}/values/A2:AC`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) throw new Error(`Erro ao ler planilha de Documentos: ${await res.text()}`);
+  const rows: any[][] = (await res.json()).values || [];
+  const n = (x: any) => { const t = String(x ?? '').replace(/\./g, '').replace(',', '.'); const f = Number(t); return x === NI || x === undefined || isNaN(f) ? 0 : f; };
+  const s = (x: any) => (x === NI || x === undefined ? '' : String(x));
+  const mapa = new Map<string, any>();
+  for (const r of rows) {
+    const id = s(r[0]); if (!id) continue;
+    let doc = mapa.get(id);
+    if (!doc) {
+      const link = s(r[26]);
+      doc = {
+        id, tipo: s(r[4]) || 'OUTRO', operacao: 'COMPRA', categoriaDocumento: s(r[5]), numero: s(r[6]), serie: s(r[7]),
+        dataEmissao: s(r[3]).slice(0, 10), emitente: { razaoSocial: s(r[8]), cnpjCpf: s(r[9]) },
+        destinatario: { razaoSocial: s(r[10]), cnpjCpf: s(r[11]) }, itens: [],
+        totais: { valorProdutos: 0, valorFrete: 0, valorSeguro: 0, valorDesconto: 0, outrasDespesas: 0, valorTotal: n(r[20]) },
+        cobranca: { formaPagamento: s(r[21]) || 'OUTROS', condicao: s(r[22]) || 'A_VISTA', parcelas: [] },
+        categoriaFinanceiraSugerida: s(r[23]), categoriaFinanceiraDefinida: s(r[23]),
+        movimentaEstoque: s(r[24]) !== 'Não', statusConferencia: s(r[27]) || 'PENDENTE', inconsistencias: [],
+        metadadosCaptura: { origem: 'IMAGEM', dataCaptura: new Date().toISOString(), previewUrl: '' },
+        driveFileUrl: link, driveFileId: (link.match(/\/d\/([^/]+)/) || [])[1] || '', driveSincronizado: true,
+        dataCriacao: new Date().toISOString(), dataAtualizacao: new Date().toISOString(), recuperadoDoDrive: true,
+      };
+      mapa.set(id, doc);
+    }
+    if (s(r[1]) && s(r[1]) !== NI) {
+      doc.itens.push({
+        id: s(r[1]), descricao: s(r[12]), descricaoPadronizada: s(r[13]), categoriaProduto: s(r[14]),
+        quantidade: n(r[15]), unidade: s(r[16]) || 'UN', valorUnitario: n(r[17]), valorTotal: n(r[18]), desconto: n(r[19]),
+        conferir: s(r[25]) === 'Sim', controlarEstoque: s(r[24]) !== 'Não', statusVinculo: 'pendente',
+      });
+    }
+  }
+  return [...mapa.values()];
 }
