@@ -31,7 +31,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { usuarioAtual, documentos } = useFiscal();
   const { historicoNotificacoes, limparTodos, marcarComoLida } = useToast();
-  const { user: googleUser, estruturaDrive, desconectarGoogle } = useGoogleDrive();
+  const { user: googleUser, estruturaDrive, desconectarGoogle, driveAtivo, loginComGoogle } = useGoogleDrive();
 
   const [painelNotificacoesAberto, setPainelNotificacoesAberto] = useState(false);
   const [menuUsuarioAberto, setMenuUsuarioAberto] = useState(false);
@@ -108,7 +108,19 @@ export const Header: React.FC<HeaderProps> = ({
         )}
 
         {/* Status discreto do Google Drive nos bastidores */}
-        {googleUser && (
+        {googleUser && !driveAtivo && (
+          <button
+            type="button"
+            onClick={() => loginComGoogle()}
+            title="A conexão com o Google Drive expira a cada hora por segurança. Toque para reconectar."
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+            <HardDrive className="w-3.5 h-3.5" />
+            <span>Drive desconectado · Reconectar</span>
+          </button>
+        )}
+        {googleUser && driveAtivo && (
           <div
             title={`Conectado: ${googleUser.email} (F-NOTAS ativo)`}
             className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-medium"
