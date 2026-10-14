@@ -50,7 +50,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onContinuarSemLogin })
 
         {/* Título e Texto Auxiliar conforme especificação exata */}
         <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-tight">
-          Suas notas fiscais organizadas em um só lugar
+          <span className="block whitespace-nowrap">Suas notas fiscais</span>
+          <span className="block whitespace-nowrap">em um só lugar</span>
         </h1>
 
         <p className="text-sm text-slate-400 mt-3 leading-relaxed max-w-xs">
