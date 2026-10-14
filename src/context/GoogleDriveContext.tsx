@@ -148,6 +148,8 @@ export const GoogleDriveProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const sincronizarDocumento = useCallback(
     async (doc: DocumentoFiscal): Promise<boolean> => {
+      // Já arquivada no Drive: não sobe a foto de novo nem repete a linha na planilha
+      if (doc.driveSincronizado && doc.driveFileId) return true;
       let token = await getAccessToken();
       if (!token) {
         token = await getAccessToken();

@@ -317,6 +317,19 @@ export const CapturaScreen: React.FC<CapturaScreenProps> = ({
         throw new Error(resultado.erro || 'XML inválido ou corrompido.');
       }
 
+      const duplicada = encontrarDuplicado(resultado.documento);
+      if (duplicada) {
+        adicionarToast({
+          tipo: 'aviso',
+          titulo: 'Nota já registrada',
+          mensagem: `${duplicada.tipo} nº ${duplicada.numero} já existe no F-NOTAS. O XML repetido foi descartado e nada foi duplicado.`,
+          acaoTexto: 'Abrir',
+          onAcao: () => onIrParaConferencia(duplicada.id),
+        });
+        setProcessando(false);
+        return;
+      }
+
       const docCriado = adicionarDocumento({
         ...resultado.documento,
         metadadosCaptura: {
