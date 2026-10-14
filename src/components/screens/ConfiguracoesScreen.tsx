@@ -457,17 +457,6 @@ export const ConfiguracoesScreen: React.FC = () => {
               O sistema adota o princípio de <strong>minimização de dados</strong>: apenas dados fiscais estritamente necessários para a apuração mercantil são processados.
             </p>
 
-            <button
-              onClick={() => {
-                if (confirm('Deseja realmente restaurar os dados de demonstração do sistema?')) {
-                  resetarDadosDemo();
-                }
-              }}
-              className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-xl text-xs font-medium border border-slate-200 transition"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Restaurar Dados de Demonstração</span>
-            </button>
           </div>
         </div>
       </div>

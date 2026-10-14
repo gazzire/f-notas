@@ -81,7 +81,7 @@ function AppContent() {
   if (!googleUser && !modoDemonstracao) {
     return (
       <>
-        <LoginScreen onContinuarSemLogin={() => { carregarDemo(); setModoDemonstracao(true); }} />
+        <LoginScreen />
         <ToastContainer />
       </>
     );

@@ -107,17 +107,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onContinuarSemLogin })
             )}
           </button>
 
-          {/* Opção Secundária: Modo Demonstração sem login imediato */}
-          {onContinuarSemLogin && (
-            <button
-              type="button"
-              onClick={onContinuarSemLogin}
-              className="w-full py-3 px-4 text-slate-400 hover:text-slate-200 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5 hover:bg-slate-900/60"
-            >
-              <span>Explorar painel de gestão (demonstração)</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          )}
         </div>
 
         {/* Selo de Integração Segura e Automática */}
