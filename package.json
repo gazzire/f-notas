@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build",
+    "build:web": "vite build --config novo/vite.config.ts",
     "start": "tsx server.ts",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit"
