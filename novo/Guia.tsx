@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AVISO_SOB_MEDIDA, CONTATO } from './comum';
 
 // Guia de primeiro uso: uma ideia por tela.
 const PASSOS = [
@@ -7,6 +8,7 @@ const PASSOS = [
   ['🔢 2. Conte o que sobrou', 'Um dia antes da compra, toque em Contar. Um produto por vez. Pode parar e voltar depois.'],
   ['🛒 3. Compre pela lista', 'Em Comprar, a lista já vem montada. No mercado, toque no item para marcar.'],
   ['🔑 Para começar', 'Em Mais, entre com o Google e cole a sua chave da IA. Sem isso o app funciona, mas você digita as notas.'],
+  ['🛠️ Do seu jeito', `${AVISO_SOB_MEDIDA} Contato: ${CONTATO}`],
 ];
 
 export function Guia({ aoFechar }: { aoFechar: () => void }) {

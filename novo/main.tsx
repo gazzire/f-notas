@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import { apagar, gravarLinha, linhas, listar, salvar, type Linha, type Nota, type Tabela } from './banco';
 import { Comprar, montarLista } from './Comprar';
-import { PAPEIS, papelGuardado, qtd, reais, type Papel } from './comum';
+import { AVISO_SOB_MEDIDA, CONTATO, PAPEIS, papelGuardado, qtd, reais, type Papel } from './comum';
 import { Conferir, type ItemConferido } from './Conferir';
 import { placar } from './conquistas';
 import { Conta } from './Conta';
@@ -217,6 +217,9 @@ function App() {
             : <p>Suas notas conferidas aparecem aqui.</p>}</>}
           <h2>🏆 Conquistas</h2>
           <ul>{p.medalhas.map((m) => <li key={m.nome} className={m.feito ? 'ganha' : 'falta'}><span>{m.nome}<small>{m.como}</small></span><b>{m.feito ? '🏆' : '○'}</b></li>)}</ul>
+          <h2>🛠️ Do seu jeito</h2>
+          <p>{AVISO_SOB_MEDIDA}</p>
+          <a className="fraco" href={`mailto:${CONTATO}?subject=F-NOTAS`}>Falar comigo: {CONTATO}</a>
           <button className="fraco" onClick={() => setGuia(true)}>Ver o guia de novo</button>
         </div>
       )}
