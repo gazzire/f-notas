@@ -12,7 +12,8 @@ import { alta, chaveTexto, diasAteCompra, type Apelido, type ItemLista, type Mov
 import { Estoque } from './TelaEstoque';
 import { Guia } from './Guia';
 import { reduzir } from './lerNota';
-import { restauranteAtual, sincronizar, supabase } from './nuvem';
+import { gaveta } from './gaveta';
+import { restauranteAtual, supabase } from './nuvem';
 import './estilo.css';
 
 type Tela = 'nota' | 'conferir' | 'contar' | 'comprar' | 'estoque' | 'mais';
@@ -47,7 +48,7 @@ function App() {
   async function atualizar() {
     setNuvem('Sincronizando…');
     try {
-      await sincronizar();
+      await gaveta.sincronizar();
       setPapel(papelGuardado());
       const { data } = await supabase.from('restaurantes').select('dia_compra').maybeSingle();
       if (data) { setDiaCompra(data.dia_compra); localStorage.setItem('diaCompra', String(data.dia_compra)); }
