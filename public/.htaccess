@@ -1,0 +1,27 @@
+# ==============================================================================
+# Hostinger / Apache / LiteSpeed - Configuração de Redirecionamento SPA (FiscalFlow)
+# ==============================================================================
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Permite requisições diretas para a API caso utilize proxy reverso ou PHP
+  RewriteRule ^api/ - [L]
+
+  # Se o arquivo, diretório ou link simbólico solicitado existir fisicamente, sirva-o
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Para todas as outras rotas (SPA client-side routing), redirecionar para index.html
+  RewriteRule ^ index.html [L]
+</IfModule>
+
+# Compressão Gzip para carregamento ultrarrápido
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css text/javascript application/javascript application/json
+</IfModule>
+
+# Prevenção de listagem de diretórios
+Options -Indexes

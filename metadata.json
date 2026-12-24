@@ -1,0 +1,6 @@
+{
+  "name": "FiscalFlow",
+  "description": "Gestão inteligente de compras, vendas, estoque e financeiro a partir de documentos fiscais com conferência e IA.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
