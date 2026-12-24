@@ -1,9 +1,36 @@
 // Base única na internet. O aparelho continua guardando uma cópia, para abrir sem internet.
+import { App as AppNativo } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
 import { createClient } from '@supabase/supabase-js';
 import { apagar, listar, salvar, type Nota } from './banco';
 
 // Chave pública: quem protege os dados são as regras do banco (cada um só vê o que é seu).
-export const supabase = createClient('https://llwbetamkmbqxehxfirf.supabase.co', 'sb_publishable_Gghnaq7ZB6QQWtRyfAPr1g_XnmBYaA9');
+export const supabase = createClient('https://llwbetamkmbqxehxfirf.supabase.co', 'sb_publishable_Gghnaq7ZB6QQWtRyfAPr1g_XnmBYaA9', {
+  auth: { flowType: 'pkce' },
+});
+
+const VOLTA_NO_APP = 'br.com.gazire.fnotas://entrar';
+
+// No celular o Google abre no navegador e devolve para o app; no computador, a própria página vai e volta.
+if (Capacitor.isNativePlatform()) {
+  AppNativo.addListener('appUrlOpen', async ({ url }) => {
+    if (!url.startsWith(VOLTA_NO_APP)) return;
+    const codigo = new URL(url).searchParams.get('code');
+    if (codigo) await supabase.auth.exchangeCodeForSession(codigo);
+    await Browser.close().catch(() => {});
+  });
+}
+
+export async function entrarComGoogle() {
+  const noApp = Capacitor.isNativePlatform();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: noApp ? VOLTA_NO_APP : location.origin, skipBrowserRedirect: noApp },
+  });
+  if (error) throw error;
+  if (noApp) await Browser.open({ url: data.url });
+}
 
 const caminho = (dono: string, id: string) => `${dono}/${id}`;
 const falhou = (error: { message: string } | null) => { if (error) throw new Error(error.message); };

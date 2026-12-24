@@ -1,3 +1,5 @@
+import { supabase } from './nuvem';
+
 export interface Leitura { loja?: string; valor?: number; data?: string; }
 
 // Reduz a foto antes de enviar: sobe mais rápido e gasta menos.
@@ -13,12 +15,12 @@ async function reduzir(foto: Blob) {
 }
 
 export async function lerNota(foto: Blob): Promise<Leitura> {
-  const res = await fetch('/api/ler', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ imagem: await reduzir(foto), tipo: 'image/jpeg' }),
-  });
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j.erro || 'A leitura por IA não está disponível.');
-  return j;
+  const { data: sessao } = await supabase.auth.getSession();
+  if (!sessao.session) throw new Error('Entre com o Google para a IA ler. Ou digite os dados.');
+  const { data, error } = await supabase.functions.invoke('ler-nota', { body: { imagem: await reduzir(foto), tipo: 'image/jpeg' } });
+  if (error) {
+    const corpo = await error.context?.json?.().catch(() => null);
+    throw new Error(corpo?.erro || 'A leitura por IA não está disponível. Digite os dados.');
+  }
+  return data;
 }
