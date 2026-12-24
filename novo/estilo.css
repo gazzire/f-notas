@@ -1,0 +1,23 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #f6f7f4; color: #17201a; font: 18px system-ui, sans-serif; }
+main { max-width: 520px; margin: 0 auto; padding: 16px 16px 96px; }
+header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+section { min-height: 60vh; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+button, input { font: inherit; }
+.grande { display: block; width: 100%; padding: 28px; border: 0; border-radius: 20px; background: #14532d; color: #fff; font-size: 24px; font-weight: 700; text-align: center; cursor: pointer; }
+.grande:disabled { background: #9aa79e; }
+.camera { position: relative; padding: 64px 16px; }
+.camera input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.camera:focus-within { outline: 4px solid #f59e0b; }
+.fraco { width: 100%; margin-top: 8px; padding: 14px; background: none; border: 1px solid #9aa79e; border-radius: 14px; cursor: pointer; }
+form label { display: block; margin: 12px 0; font-weight: 600; }
+form input { display: block; width: 100%; padding: 14px; margin-top: 4px; border: 1px solid #9aa79e; border-radius: 12px; }
+img { display: block; max-width: 100%; max-height: 45vh; margin: 0 auto; border-radius: 12px; }
+.dica { text-align: center; }
+.aviso { background: #fef3c7; border-radius: 12px; padding: 12px; margin-bottom: 12px; text-align: center; font-weight: 700; }
+ul { list-style: none; padding: 0; }
+li { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #fff; border-radius: 14px; padding: 14px; margin-bottom: 8px; }
+li small { display: block; color: #56655b; }
+nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 4px; background: #fff; border-top: 1px solid #d5ddd7; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+nav button { flex: 1; max-width: 130px; padding: 14px 4px; border: 0; border-radius: 12px; background: none; cursor: pointer; }
+nav button[aria-current="true"] { background: #14532d; color: #fff; }
