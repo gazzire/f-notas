@@ -2,6 +2,8 @@
 
 Controle de compras e estoque de restaurante a partir das notas. Feito para o celular, com acesso pelo computador.
 
+**Abra no celular ou no computador:** https://f-notas.bella-deploy.workers.dev
+
 ## O que faz
 
 - Fotografa a nota e a IA separa loja, data, valor e itens.
