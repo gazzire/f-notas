@@ -33,6 +33,7 @@ function App() {
   const [email, setEmail] = useState<string>();
   const [nuvem, setNuvem] = useState('');
   const [temChave, setTemChave] = useState(false);
+  const [foto, setFoto] = useState<string>();
   const [diaCompra, setDiaCompra] = useState(() => Number(localStorage.getItem('diaCompra') ?? 1));
   const [guia, setGuia] = useState(() => !localStorage.getItem('guiaVisto'));
   const [listaCompleta, setListaCompleta] = useState(() => !!localStorage.getItem('lista100'));
@@ -61,7 +62,10 @@ function App() {
   }
 
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((_evento, sessao) => setEmail(sessao?.user.email));
+    const { data } = supabase.auth.onAuthStateChange((_evento, sessao) => {
+      setEmail(sessao?.user.email);
+      setFoto(sessao?.user.user_metadata.avatar_url);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -185,7 +189,13 @@ function App() {
       <header>
         <strong>F-NOTAS</strong>
         <span>Hoje: {p.hoje} ✓</span>
-        <button className="conta" onClick={() => ir('mais')}>{email ? '☁️ Conta' : 'Entrar'}</button>
+        <button className="conta" aria-label={email ? `Sua conta: ${email}` : 'Entrar'} title={email} onClick={() => ir('mais')}>
+          {!email ? 'Entrar' : <>
+            {/* Sem internet ou sem foto no Google, fica a primeira letra. */}
+            <span aria-hidden="true">{email[0].toUpperCase()}</span>
+            {foto && <img key={foto} src={foto} alt="" referrerPolicy="no-referrer" onError={() => setFoto(undefined)} />}
+          </>}
+        </button>
       </header>
       {aviso && <div className="aviso" role="status" onClick={() => setAviso('')}>{aviso}</div>}
 
