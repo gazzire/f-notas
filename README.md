@@ -21,7 +21,7 @@ A chave fica na sua conta: vale no celular e no computador.
 
 ## Aplicativos
 
-A cada mudança o GitHub Actions monta Android (APK), Windows (instalador) e iPhone (IPA sem assinatura). Os arquivos ficam em **Actions**, na execução mais recente.
+A cada mudança o GitHub Actions monta Android (APK), Windows (instalador) e iPhone (IPA sem assinatura) e publica tudo em [Releases](../../releases/latest).
 
 ## Situação
 
@@ -30,7 +30,8 @@ A cada mudança o GitHub Actions monta Android (APK), Windows (instalador) e iPh
 | Login Google, sincronização e permissões | Testado no computador |
 | App Windows | Instalado e com login testado |
 | Leitura da nota por IA | Falta testar |
-| Android e iPhone | Falta instalar e testar |
+| No celular, pelo navegador | Login testado |
+| Apps instalados de Android e iPhone | Falta instalar e testar |
 
 ## Publicação
 
