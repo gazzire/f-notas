@@ -7,6 +7,9 @@ export interface Nota {
   loja?: string;
   valor?: number;
   data?: string;
+  dono?: string; // conta que já recebeu esta nota
+  pendente?: boolean; // falta enviar
+  apagada?: boolean; // apagada aqui, falta apagar na internet
 }
 
 const abrir = () =>
