@@ -1,0 +1,7 @@
+{
+  "appId": "br.com.gazire.fnotas",
+  "appName": "F-NOTAS",
+  "webDir": "novo/dist",
+  "android": { "path": "novo/android" },
+  "ios": { "path": "novo/ios" }
+}
