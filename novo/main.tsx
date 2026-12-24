@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { apagar, listar, salvar, type Nota } from './banco';
 import { placar } from './conquistas';
+import { lerNota } from './lerNota';
 import './estilo.css';
 
 type Tela = 'foto' | 'conferir' | 'notas' | 'conquistas';
@@ -21,6 +22,21 @@ function Conferir({ nota, faltam, aoSalvar, aoApagar }: { nota: Nota; faltam: nu
   const [loja, setLoja] = useState('');
   const [valor, setValor] = useState('');
   const [data, setData] = useState(new Date().toLocaleDateString('sv-SE'));
+  const [estado, setEstado] = useState('🤖 Lendo a nota…');
+
+  // A IA só preenche o que está vazio; quem confirma é a pessoa.
+  useEffect(() => {
+    let ativo = true;
+    lerNota(nota.foto).then((l) => {
+      if (!ativo) return;
+      if (l.loja) setLoja((v) => v || l.loja!);
+      if (l.valor && l.valor > 0) setValor((v) => v || l.valor!.toFixed(2).replace('.', ','));
+      if (l.data && /^\d{4}-\d{2}-\d{2}$/.test(l.data)) setData(l.data);
+      setEstado(l.loja && l.valor && l.data ? '🤖 Preenchido pela IA. Confira com a foto.' : '🤖 Não consegui ler tudo. Complete o que falta.');
+    }).catch((e: Error) => ativo && setEstado(e.message));
+    return () => { ativo = false; };
+  }, [nota.id]);
+
   const numero = Number(valor.replace(/\./g, '').replace(',', '.'));
   const pronto = loja.trim() !== '' && numero > 0 && data !== '';
 
@@ -28,6 +44,7 @@ function Conferir({ nota, faltam, aoSalvar, aoApagar }: { nota: Nota; faltam: nu
     <form onSubmit={(e) => { e.preventDefault(); if (pronto) aoSalvar({ ...nota, loja: loja.trim(), valor: numero, data, conferidaEm: new Date().toISOString() }); }}>
       <p className="dica">Só esta nota agora. {faltam > 1 ? `Depois dela, mais ${faltam - 1}.` : 'É a última!'}</p>
       <Foto foto={nota.foto} />
+      <p className="dica" role="status">{estado}</p>
       <label>Loja<input value={loja} onChange={(e) => setLoja(e.target.value)} /></label>
       <label>Valor total (R$)<input inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} /></label>
       <label>Data<input type="date" value={data} onChange={(e) => setData(e.target.value)} /></label>
