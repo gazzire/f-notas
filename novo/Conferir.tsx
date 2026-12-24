@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import type { Nota } from './banco';
 import { emTexto, numero, UNIDADES } from './comum';
 import { acharApelido, chaveTexto, type Apelido, type Produto } from './estoque';
-import { lerNota, type ItemLido } from './lerNota';
+import { gaveta } from './gaveta';
+import type { ItemLido } from './lerNota';
 
 export interface ItemConferido { texto: string; produtoId: string; nome: string; unidade: string; quantidade: number; fator: number; total: number; }
 interface Linha { id: string; texto: string; produto: string; nome: string; unidade: string; quantidade: string; fator: string; total: string; }
@@ -41,7 +42,7 @@ export function Conferir({ nota, faltam, produtos, apelidos, aoSalvar, aoApagar 
   // A IA só preenche o que está vazio; quem confirma é a pessoa.
   useEffect(() => {
     let ativo = true;
-    lerNota(nota.foto).then((l) => {
+    gaveta.lerNota(nota.foto).then((l) => {
       if (!ativo) return;
       if (l.loja) setLoja((v) => v || l.loja!);
       if (l.valor && l.valor > 0) setValor((v) => v || l.valor!.toFixed(2).replace('.', ','));

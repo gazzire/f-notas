@@ -76,6 +76,16 @@ Cupom de mercado por foto entra desde a etapa 2.
 
 Preços ficam na tabela `precos`. Só o administrador confere notas, então a leitura usa a chave dele.
 
+## Duas formas de guardar (escolha no primeiro uso)
+
+| | Google Drive | Equipe (Supabase) |
+|---|---|---|
+| Para quem | uma pessoa | restaurante com equipe |
+| Custo | grátis | grátis até o limite; pode pausar após uma semana parado |
+| Áreas | não | administrador, comprador, cozinha |
+
+Ordem: 1) login e teste da equipe; 2) separar a gaveta (`novo/gaveta.ts`, feito); 3) opção Drive; 4) tela de escolha no guia, só com as duas funcionando.
+
 ## Situação em 24/12/2026
 
 Feito: equipe por convite de e-mail, chave da IA por pessoa, leitura dos itens, estoque, contagem, lista, aviso de preço, planilha para Excel, guia passo a passo, fotos reduzidas.
