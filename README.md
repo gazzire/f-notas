@@ -52,4 +52,10 @@ npx tsx --test novo/estoque.test.ts
 
 O app está em `novo/`, o banco e a função de leitura usam Supabase (`supabase/`), e o desenho do estoque está em [docs/estoque.md](docs/estoque.md).
 
+## Créditos
+
+- **André Gazire**: ideia, direção e testes.
+- **Gemini (Google)**: primeira versão do F-NOTAS.
+- **Claude (Anthropic)**: desenvolvimento da versão atual, junto com o André.
+
 Quer o app ajustado ao seu negócio? gazzire@gmail.com
