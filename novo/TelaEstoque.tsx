@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { emTexto, numero, qtd, reais, UNIDADES } from './comum';
 import { alta, embalagemDe, gastoSemanal, saldo, sugestao, ultimaCompra, type Apelido, type Movimento, type Produto } from './estoque';
 
-export function Estoque({ produtos, movs, apelidos, aoSalvar }: { produtos: Produto[]; movs: Movimento[]; apelidos: Apelido[]; aoSalvar: (p: Produto) => void }) {
+export function Estoque({ produtos, movs, apelidos, podeEditar, aoSalvar }: { produtos: Produto[]; movs: Movimento[]; apelidos: Apelido[]; podeEditar: boolean; aoSalvar: (p: Produto) => void }) {
   const [nome, setNome] = useState('');
   const [unidade, setUnidade] = useState('un');
   const linhas = [...produtos].sort((a, b) => a.nome.localeCompare(b.nome)).map((p) => ({
@@ -25,7 +25,7 @@ export function Estoque({ produtos, movs, apelidos, aoSalvar }: { produtos: Prod
 
   return (
     <div>
-      <p className="dica">Ajuste o mínimo de cada produto: é a reserva que você quer ter sempre.</p>
+      <p className="dica">{podeEditar ? 'Ajuste o mínimo de cada produto: é a reserva que você quer ter sempre.' : 'Saldo e preços de cada produto.'}</p>
       {!linhas.length && <p className="dica">Vazio. Confira uma nota ou cadastre um produto abaixo.</p>}
       {linhas.length > 0 && <div className="rolar"><table>
         <thead><tr><th>Produto</th><th>Saldo</th><th>Mínimo</th><th>Gasto/sem.</th><th>Comprar</th><th>Último preço</th></tr></thead>
@@ -33,19 +33,19 @@ export function Estoque({ produtos, movs, apelidos, aoSalvar }: { produtos: Prod
           <tr key={l.p.id}>
             <td>{l.p.nome}</td>
             <td>{qtd(l.saldo)} {l.p.unidade}</td>
-            <td><input className="curto" aria-label={`Mínimo de ${l.p.nome}`} inputMode="decimal" key={l.p.minimo} defaultValue={emTexto(l.p.minimo)}
-              onBlur={(e) => { const v = numero(e.target.value); if (v >= 0 && v !== l.p.minimo) aoSalvar({ ...l.p, minimo: v }); }} /></td>
+            <td>{!podeEditar ? qtd(l.p.minimo) : <input className="curto" aria-label={`Mínimo de ${l.p.nome}`} inputMode="decimal" key={l.p.minimo} defaultValue={emTexto(l.p.minimo)}
+              onBlur={(e) => { const v = numero(e.target.value); if (v >= 0 && v !== l.p.minimo) aoSalvar({ ...l.p, minimo: v }); }} />}</td>
             <td>{l.gasto === null ? '—' : qtd(l.gasto)}</td>
             <td>{l.comprar ? qtd(l.comprar) : '—'}</td>
             <td>{l.preco ? reais(l.preco) : '—'}{l.alta && <b className="subiu"> +{qtd(l.alta)}%</b>}</td>
           </tr>
         ))}</tbody>
       </table></div>}
-      <form className="linha" onSubmit={(e) => { e.preventDefault(); if (nome.trim()) { aoSalvar({ id: crypto.randomUUID(), nome: nome.trim(), unidade, minimo: 0 }); setNome(''); } }}>
+      {podeEditar && <form className="linha" onSubmit={(e) => { e.preventDefault(); if (nome.trim()) { aoSalvar({ id: crypto.randomUUID(), nome: nome.trim(), unidade, minimo: 0 }); setNome(''); } }}>
         <input aria-label="Nome do produto" placeholder="Novo produto" value={nome} onChange={(e) => setNome(e.target.value)} />
         <select aria-label="Unidade" value={unidade} onChange={(e) => setUnidade(e.target.value)}>{UNIDADES.map((u) => <option key={u}>{u}</option>)}</select>
         <button>Cadastrar</button>
-      </form>
+      </form>}
       {linhas.length > 0 && !Capacitor.isNativePlatform() && <button className="fraco" onClick={baixar}>Baixar planilha (Excel)</button>}
     </div>
   );

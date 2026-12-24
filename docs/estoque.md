@@ -66,6 +66,16 @@ Tudo ligado a um `restaurante`, para cada um ver só o seu.
 
 Cupom de mercado por foto entra desde a etapa 2.
 
+## Áreas (valem também no banco)
+
+| Área | Vê e faz |
+|---|---|
+| Administrador | tudo: confere notas, preços, estoque, equipe |
+| Comprador | lista de compras, saldo, preços, foto da nota |
+| Cozinha | foto da nota e contagem, sem valores |
+
+Preços ficam na tabela `precos`. Só o administrador confere notas, então a leitura usa a chave dele.
+
 ## Situação em 24/12/2026
 
 Feito: equipe por convite de e-mail, chave da IA por pessoa, leitura dos itens, estoque, contagem, lista, aviso de preço, planilha para Excel, guia passo a passo, fotos reduzidas.
