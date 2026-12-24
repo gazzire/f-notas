@@ -1,78 +1,47 @@
 import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
-import { apagar, listar, salvar, type Nota } from './banco';
+import { apagar, gravarLinha, linhas, listar, salvar, type Linha, type Nota, type Tabela } from './banco';
+import { Comprar, montarLista } from './Comprar';
+import { qtd, reais } from './comum';
+import { Conferir, type ItemConferido } from './Conferir';
 import { placar } from './conquistas';
 import { Conta } from './Conta';
-import { sincronizar, supabase } from './nuvem';
-import { lerNota } from './lerNota';
+import { Contar } from './Contar';
+import { alta, chaveTexto, diasAteCompra, type Apelido, type ItemLista, type Movimento, type Produto } from './estoque';
+import { Estoque } from './TelaEstoque';
+import { Guia } from './Guia';
+import { reduzir } from './lerNota';
+import { restauranteAtual, sincronizar, supabase } from './nuvem';
 import './estilo.css';
 
-type Tela = 'foto' | 'conferir' | 'notas' | 'conquistas' | 'conta';
-const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-
-function Foto({ foto }: { foto: Blob }) {
-  const [url, setUrl] = useState('');
-  useEffect(() => {
-    const u = URL.createObjectURL(foto);
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
-  }, [foto]);
-  return url ? <img src={url} alt="Foto da nota" /> : null;
-}
-
-function Conferir({ nota, faltam, aoSalvar, aoApagar }: { nota: Nota; faltam: number; aoSalvar: (n: Nota) => void; aoApagar: () => void }) {
-  const [loja, setLoja] = useState('');
-  const [valor, setValor] = useState('');
-  const [data, setData] = useState(new Date().toLocaleDateString('sv-SE'));
-  const [estado, setEstado] = useState('🤖 Lendo a nota…');
-
-  // A IA só preenche o que está vazio; quem confirma é a pessoa.
-  useEffect(() => {
-    let ativo = true;
-    lerNota(nota.foto).then((l) => {
-      if (!ativo) return;
-      if (l.loja) setLoja((v) => v || l.loja!);
-      if (l.valor && l.valor > 0) setValor((v) => v || l.valor!.toFixed(2).replace('.', ','));
-      if (l.data && /^\d{4}-\d{2}-\d{2}$/.test(l.data)) setData(l.data);
-      setEstado(l.loja && l.valor && l.data ? '🤖 Preenchido pela IA. Confira com a foto.' : '🤖 Não consegui ler tudo. Complete o que falta.');
-    }).catch((e: Error) => ativo && setEstado(e.message));
-    return () => { ativo = false; };
-  }, [nota.id]);
-
-  const numero = Number(valor.replace(/\./g, '').replace(',', '.'));
-  const pronto = loja.trim() !== '' && numero > 0 && data !== '';
-
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); if (pronto) aoSalvar({ ...nota, loja: loja.trim(), valor: numero, data, conferidaEm: new Date().toISOString() }); }}>
-      <p className="dica">Só esta nota agora. {faltam > 1 ? `Depois dela, mais ${faltam - 1}.` : 'É a última!'}</p>
-      <Foto foto={nota.foto} />
-      <p className="dica" role="status">{estado}</p>
-      <label>Loja<input value={loja} onChange={(e) => setLoja(e.target.value)} /></label>
-      <label>Valor total (R$)<input inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} /></label>
-      <label>Data<input type="date" value={data} onChange={(e) => setData(e.target.value)} /></label>
-      <button className="grande" disabled={!pronto}>Conferido ✓</button>
-      <button type="button" className="fraco" onClick={() => confirm('Apagar esta foto?') && aoApagar()}>Apagar foto</button>
-    </form>
-  );
-}
+type Tela = 'nota' | 'conferir' | 'contar' | 'comprar' | 'estoque' | 'mais';
 
 function App() {
   const [notas, setNotas] = useState<Nota[]>([]);
-  const [tela, setTela] = useState<Tela>('foto');
+  const [dados, setDados] = useState<Linha[]>([]);
+  const [tela, setTela] = useState<Tela>('nota');
   const [aviso, setAviso] = useState('');
   const [email, setEmail] = useState<string>();
   const [nuvem, setNuvem] = useState('');
-  const carregar = () => listar().then((l) => setNotas(l.filter((n) => !n.apagada))).catch(() => setAviso('Não consegui abrir as notas guardadas.'));
+  const [diaCompra, setDiaCompra] = useState(() => Number(localStorage.getItem('diaCompra') ?? 1));
+  const [guia, setGuia] = useState(() => !localStorage.getItem('guiaVisto'));
+  const [listaCompleta, setListaCompleta] = useState(() => !!localStorage.getItem('lista100'));
+
+  const carregar = () => Promise.all([listar(), linhas()])
+    .then(([n, l]) => { setNotas(n.filter((x) => !x.apagada)); setDados(l); })
+    .catch(() => setAviso('Não consegui abrir os dados guardados. Feche e abra o app.'));
   useEffect(() => { carregar(); }, []);
 
   async function atualizar() {
     setNuvem('Sincronizando…');
     try {
       await sincronizar();
+      const { data } = await supabase.from('restaurantes').select('dia_compra').maybeSingle();
+      if (data) { setDiaCompra(data.dia_compra); localStorage.setItem('diaCompra', String(data.dia_compra)); }
       setNuvem('Tudo sincronizado ✓');
     } catch {
-      setNuvem('Sem sincronizar agora. As notas estão guardadas neste aparelho.');
+      setNuvem('Sem sincronizar agora. Tudo está guardado neste aparelho.');
     }
     await carregar();
   }
@@ -82,84 +51,161 @@ function App() {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  // Sincroniza ao entrar e quando a internet volta.
+  // Sincroniza ao entrar, ao voltar para o app e quando a internet volta.
   useEffect(() => {
     if (!email) return;
     atualizar();
-    window.addEventListener('online', atualizar);
-    return () => window.removeEventListener('online', atualizar);
+    const voltar = () => { if (!document.hidden) atualizar(); };
+    window.addEventListener('online', voltar);
+    document.addEventListener('visibilitychange', voltar);
+    return () => { window.removeEventListener('online', voltar); document.removeEventListener('visibilitychange', voltar); };
   }, [email]);
 
-  const p = useMemo(() => placar(notas), [notas]);
+  const { produtos, apelidos, movs, itens } = useMemo(() => {
+    const de = <T,>(t: Tabela) => dados.filter((l) => l.tabela === t).map((l) => l.dados as unknown as T);
+    return { produtos: de<Produto>('produtos'), apelidos: de<Apelido>('apelidos'), movs: de<Movimento>('movimentos'), itens: de<ItemLista>('lista') };
+  }, [dados]);
+  const lista = useMemo(() => montarLista(produtos, movs, apelidos, itens, diasAteCompra(diaCompra)), [produtos, movs, apelidos, itens, diaCompra]);
+  const p = useMemo(() => placar(notas, listaCompleta), [notas, listaCompleta]);
   const fila = notas.filter((n) => !n.conferidaEm).sort((a, b) => a.criadaEm.localeCompare(b.criadaEm));
   const prontas = notas.filter((n) => n.conferidaEm).sort((a, b) => b.data!.localeCompare(a.data!));
 
-  async function gravar(n: Nota, frase: string) {
+  async function gravar(acao: () => Promise<unknown>) {
     try {
-      await salvar({ ...n, pendente: true });
+      await acao();
     } catch {
-      setAviso('Não consegui salvar. Verifique o espaço do aparelho.');
-      return;
+      setAviso('Não consegui salvar. Libere espaço no aparelho e tente de novo.');
+      return false;
     }
-    const depois = placar([...notas.filter((x) => x.id !== n.id), n]);
-    const nova = depois.medalhas.find((m, i) => m.feito && !p.medalhas[i].feito);
-    setAviso(nova ? `🏆 Conquista: ${nova.nome}` : frase);
     await carregar();
     if (email) atualizar();
+    return true;
+  }
+  const guardar = (tabela: Tabela, itens: object[]) => gravar(async () => { for (const i of itens) await gravarLinha(tabela, i as { id: string }); });
+  const limpo = (i: ItemLista): ItemLista => ({ ...i, quantidade: null, marcado: false, removido: false });
+
+  async function conferir(nota: Nota, itensDaNota: ItemConferido[]) {
+    const quando = new Date(`${nota.data}T12:00:00`);
+    // Nota de hoje usa a hora atual, para ficar depois de uma contagem feita mais cedo.
+    const momento = nota.data === new Date().toLocaleDateString('sv-SE') ? new Date().toISOString() : quando.toISOString();
+    const vieram = new Set<string>();
+    const novos = new Map<string, string>();
+    const compras: Movimento[] = [];
+    const ok = await gravar(async () => {
+      for (const i of itensDaNota) {
+        let id = i.produtoId || novos.get(chaveTexto(i.nome)) || '';
+        if (!id) {
+          id = crypto.randomUUID();
+          novos.set(chaveTexto(i.nome), id);
+          await gravarLinha('produtos', { id, nome: i.nome, unidade: i.unidade, minimo: 0 } as Produto);
+        }
+        // Aprende o nome usado por este fornecedor e o tamanho da embalagem.
+        const antigo = apelidos.find((a) => chaveTexto(a.texto) === chaveTexto(i.texto) && chaveTexto(a.fornecedor) === chaveTexto(nota.loja!));
+        await gravarLinha('apelidos', { id: antigo?.id ?? crypto.randomUUID(), produto_id: id, fornecedor: nota.loja!, texto: i.texto, fator: i.fator } as Apelido);
+        const quantidade = i.quantidade * i.fator;
+        const compra: Movimento = { id: crypto.randomUUID(), produto_id: id, tipo: 'compra', quantidade, preco: i.total > 0 ? i.total / quantidade : null, fornecedor: nota.loja, nota_id: nota.id, quando: momento };
+        compras.push(compra);
+        vieram.add(id);
+        await gravarLinha('movimentos', compra);
+      }
+      await salvar({ ...nota, pendente: true });
+    });
+    if (!ok) return;
+
+    const faltou = lista.filter((c) => c.linha.produto_id && !vieram.has(c.linha.produto_id)).map((c) => c.nome);
+    const subiu = [...vieram].flatMap((id) => {
+      const pct = alta([...movs, ...compras], id);
+      return pct ? [`${produtos.find((x) => x.id === id)?.nome} +${qtd(pct)}%`] : [];
+    });
+    const nova = placar([...notas.filter((x) => x.id !== nota.id), nota], listaCompleta).medalhas.find((m, i) => m.feito && !p.medalhas[i].feito);
+    setAviso([
+      nova ? `🏆 Conquista: ${nova.nome}` : 'Uma a menos. 👏',
+      vieram.size && faltou.length ? `Da lista não veio: ${faltou.join(', ')}.` : '',
+      subiu.length ? `Subiu de preço: ${subiu.join(', ')}.` : '',
+    ].filter(Boolean).join(' '));
   }
 
   async function excluir(n: Nota) {
     // Se já está na internet, marca para apagar lá também.
-    if (n.dono) await salvar({ ...n, apagada: true, pendente: true });
-    else await apagar(n.id);
-    await carregar();
-    if (email) atualizar();
+    await gravar(() => (n.dono ? salvar({ ...n, apagada: true, pendente: true }) : apagar(n.id)));
   }
 
-  function fotografar(e: React.ChangeEvent<HTMLInputElement>) {
+  async function fotografar(e: React.ChangeEvent<HTMLInputElement>) {
     const foto = e.target.files?.[0];
     e.target.value = '';
-    if (foto) gravar({ id: crypto.randomUUID(), foto, criadaEm: new Date().toISOString() }, 'Foto guardada. Boa!');
+    if (!foto) return;
+    const ok = await gravar(async () => salvar({ id: crypto.randomUUID(), foto: await reduzir(foto).catch(() => foto), criadaEm: new Date().toISOString(), pendente: !!restauranteAtual() || undefined }));
+    if (ok) { setTela('conferir'); setAviso('Foto guardada. Boa!'); }
   }
 
-  const abas: [Tela, string][] = [['foto', 'Fotografar'], ['conferir', `Conferir${p.pendentes ? ` (${p.pendentes})` : ''}`], ['notas', 'Notas'], ['conquistas', '🏆']];
+  function registrar(produtoId: string, tipo: 'contagem' | 'perda', quantidade: number) {
+    guardar('movimentos', [{ id: crypto.randomUUID(), produto_id: produtoId, tipo, quantidade, quando: new Date().toISOString() }]);
+    // Contagem nova refaz a sugestão deste produto.
+    const linha = itens.find((i) => i.id === produtoId);
+    if (tipo === 'contagem' && linha) guardar('lista', [limpo(linha)]);
+  }
+
+  function encerrar() {
+    if (lista.length && lista.every((c) => c.linha.marcado)) { localStorage.setItem('lista100', '1'); setListaCompleta(true); setAviso('🏆 Lista 100% comprada!'); }
+    guardar('lista', itens.map((i) => (i.produto_id ? limpo(i) : i.marcado ? { ...i, removido: true } : i)));
+  }
+
+  const ir = (t: Tela) => { setTela(t); setAviso(''); };
+  const abas: [Tela, string][] = [['nota', '📷 Nota'], ['contar', '🔢 Contar'], ['comprar', '🛒 Comprar'], ['estoque', '📦 Estoque'], ['mais', '⋯ Mais']];
+  const passos: [boolean, string, Tela][] = [
+    [!!email, 'Entrar com o Google e colar a chave da IA', 'mais'],
+    [prontas.length > 0, 'Fotografar e conferir a primeira nota', 'nota'],
+    [movs.some((m) => m.tipo === 'contagem'), 'Fazer a primeira contagem', 'contar'],
+  ];
+
+  if (guia) return <main><Guia aoFechar={() => { localStorage.setItem('guiaVisto', '1'); setGuia(false); }} /></main>;
 
   return (
-    <main>
+    <main className={tela === 'estoque' || tela === 'conferir' ? 'larga' : ''}>
       <header>
         <strong>F-NOTAS</strong>
-        <span>Hoje: {p.hoje} ✓ · Total: {p.total}</span>
-        <button className="conta" onClick={() => { setTela('conta'); setAviso(''); }}>{email ? '☁️ Conta' : 'Entrar'}</button>
+        <span>Hoje: {p.hoje} ✓</span>
+        <button className="conta" onClick={() => ir('mais')}>{email ? '☁️ Conta' : 'Entrar'}</button>
       </header>
       {aviso && <div className="aviso" role="status" onClick={() => setAviso('')}>{aviso}</div>}
 
-      {tela === 'foto' && (
-        <section>
+      {tela === 'nota' && (
+        <div>
+          <p className="dica">Chegou a compra? Fotografe a nota inteira, com boa luz.</p>
           <label className="grande camera">
             📷 Fotografar nota
             <input type="file" accept="image/*" capture="environment" onChange={fotografar} />
           </label>
-          {p.pendentes > 0 && <button className="fraco" onClick={() => setTela('conferir')}>Conferir {p.pendentes} pendente(s)</button>}
-        </section>
+          {fila.length > 0 && <button className="fraco" onClick={() => ir('conferir')}>Conferir {fila.length} pendente(s)</button>}
+          {passos.some(([feito]) => !feito) && <>
+            <h2>Primeiros passos</h2>
+            <ul>{passos.map(([feito, texto, destino]) => <li key={texto} className={feito ? 'falta' : ''}><button className="passo" onClick={() => ir(destino)}>{feito ? '✅' : '⬜'} {texto}</button></li>)}</ul>
+          </>}
+        </div>
       )}
 
       {tela === 'conferir' && (fila[0]
-        ? <Conferir key={fila[0].id} nota={fila[0]} faltam={fila.length}
-            aoSalvar={(n) => gravar(n, 'Uma a menos. 👏')}
-            aoApagar={() => excluir(fila[0])} />
+        ? <Conferir key={fila[0].id} nota={fila[0]} faltam={fila.length} produtos={produtos} apelidos={apelidos} aoSalvar={conferir} aoApagar={() => excluir(fila[0])} />
         : <p className="dica">Nada pendente. Mesa limpa! 🎉</p>)}
 
-      {tela === 'notas' && (prontas.length
-        ? <ul>{prontas.map((n) => <li key={n.id}><span>{n.loja}<small>{n.data!.split('-').reverse().join('/')}</small></span><b>{reais(n.valor!)}</b></li>)}</ul>
-        : <p className="dica">Suas notas conferidas aparecem aqui.</p>)}
+      {tela === 'contar' && <Contar produtos={produtos} movs={movs} aoRegistrar={registrar} />}
+      {tela === 'comprar' && <Comprar lista={lista} aoMudar={(l) => guardar('lista', l)} aoEncerrar={encerrar} />}
+      {tela === 'estoque' && <Estoque produtos={produtos} movs={movs} apelidos={apelidos} aoSalvar={(x) => guardar('produtos', [x])} />}
 
-      {tela === 'conquistas' && (
-        <ul>{p.medalhas.map((m) => <li key={m.nome} className={m.feito ? 'ganha' : 'falta'}><span>{m.nome}<small>{m.como}</small></span><b>{m.feito ? '🏆' : '○'}</b></li>)}</ul>
+      {tela === 'mais' && (
+        <div>
+          <Conta email={email} estado={nuvem} aoSincronizar={atualizar} />
+          <h2>🧾 Notas conferidas</h2>
+          {prontas.length
+            ? <ul>{prontas.map((n) => <li key={n.id}><span>{n.loja}<small>{n.data!.split('-').reverse().join('/')}</small></span><b>{reais(n.valor!)}</b></li>)}</ul>
+            : <p>Suas notas conferidas aparecem aqui.</p>}
+          <h2>🏆 Conquistas</h2>
+          <ul>{p.medalhas.map((m) => <li key={m.nome} className={m.feito ? 'ganha' : 'falta'}><span>{m.nome}<small>{m.como}</small></span><b>{m.feito ? '🏆' : '○'}</b></li>)}</ul>
+          <button className="fraco" onClick={() => setGuia(true)}>Ver o guia de novo</button>
+        </div>
       )}
 
-      {tela === 'conta' && <Conta email={email} estado={nuvem} aoSincronizar={atualizar} />}
-
-      <nav>{abas.map(([id, nome]) => <button key={id} aria-current={tela === id} onClick={() => { setTela(id); setAviso(''); }}>{nome}</button>)}</nav>
+      <nav>{abas.map(([id, nome]) => <button key={id} aria-current={tela === id} onClick={() => ir(id)}>{nome}</button>)}</nav>
     </main>
   );
 }

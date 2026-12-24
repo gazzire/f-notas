@@ -28,7 +28,10 @@ else {
       return net.fetch(pathToFileURL(arquivo).toString());
     });
     janela = new BrowserWindow({ width: 480, height: 840, autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs') } });
-    janela.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    janela.webContents.setWindowOpenHandler(({ url }) => {
+      if (url.startsWith('https://')) shell.openExternal(url);
+      return { action: 'deny' };
+    });
     janela.loadURL('app://fnotas/index.html');
     janela.webContents.once('did-finish-load', () => endereco && janela.webContents.send('voltou', endereco));
     receber(process.argv);
