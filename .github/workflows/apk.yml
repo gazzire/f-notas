@@ -1,9 +1,9 @@
-name: APK Android
+name: Montar os apps
 on:
   workflow_dispatch:
   push:
     branches: [app-android, main]
-    paths: ['novo/**', 'capacitor.config.json', 'package-lock.json', '.github/workflows/apk.yml']
+    paths: ['novo/**', 'capacitor.config.json', 'electron-builder.json', 'package-lock.json', '.github/workflows/apk.yml']
 permissions:
   contents: read
 jobs:
@@ -24,3 +24,34 @@ jobs:
         with:
           name: F-NOTAS-apk
           path: novo/android/app/build/outputs/apk/debug/app-debug.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx vite build --config novo/vite.config.ts
+      - run: npx electron-builder --win --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: F-NOTAS-windows
+          path: saida/F-NOTAS-instalar.exe
+
+  iphone:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx vite build --config novo/vite.config.ts
+      - run: npx cap sync ios
+      # Sem assinatura: quem assina é o AltStore/Sideloadly, com o seu Apple ID.
+      - run: xcodebuild -project novo/ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -derivedDataPath montagem CODE_SIGNING_ALLOWED=NO build
+      - run: mkdir Payload && cp -R montagem/Build/Products/Release-iphoneos/App.app Payload/ && zip -qr F-NOTAS.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: F-NOTAS-iphone
+          path: F-NOTAS.ipa

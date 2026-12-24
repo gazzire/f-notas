@@ -12,24 +12,32 @@ export const supabase = createClient('https://llwbetamkmbqxehxfirf.supabase.co',
 
 const VOLTA_NO_APP = 'br.com.gazire.fnotas://entrar';
 
-// No celular o Google abre no navegador e devolve para o app; no computador, a própria página vai e volta.
+// No app instalado o Google abre no navegador e devolve para o app; no site, a própria página vai e volta.
+const windows = (window as { janelaWindows?: { abrir(url: string): Promise<void>; aoVoltar(f: (url: string) => void): void } }).janelaWindows;
+
+async function voltar(url: string) {
+  if (!url.startsWith(VOLTA_NO_APP)) return;
+  const codigo = new URL(url).searchParams.get('code');
+  if (codigo) await supabase.auth.exchangeCodeForSession(codigo);
+}
+
 if (Capacitor.isNativePlatform()) {
   AppNativo.addListener('appUrlOpen', async ({ url }) => {
-    if (!url.startsWith(VOLTA_NO_APP)) return;
-    const codigo = new URL(url).searchParams.get('code');
-    if (codigo) await supabase.auth.exchangeCodeForSession(codigo);
+    await voltar(url);
     await Browser.close().catch(() => {});
   });
 }
+windows?.aoVoltar(voltar);
 
 export async function entrarComGoogle() {
-  const noApp = Capacitor.isNativePlatform();
+  const noApp = Capacitor.isNativePlatform() || !!windows;
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: noApp ? VOLTA_NO_APP : location.origin, skipBrowserRedirect: noApp },
   });
   if (error) throw error;
-  if (noApp) await Browser.open({ url: data.url });
+  if (windows) await windows.abrir(data.url);
+  else if (noApp) await Browser.open({ url: data.url });
 }
 
 const caminho = (dono: string, id: string) => `${dono}/${id}`;
