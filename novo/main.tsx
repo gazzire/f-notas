@@ -32,6 +32,7 @@ function App() {
   const [aviso, setAviso] = useState('');
   const [email, setEmail] = useState<string>();
   const [nuvem, setNuvem] = useState('');
+  const [temChave, setTemChave] = useState(false);
   const [diaCompra, setDiaCompra] = useState(() => Number(localStorage.getItem('diaCompra') ?? 1));
   const [guia, setGuia] = useState(() => !localStorage.getItem('guiaVisto'));
   const [listaCompleta, setListaCompleta] = useState(() => !!localStorage.getItem('lista100'));
@@ -73,6 +74,11 @@ function App() {
     document.addEventListener('visibilitychange', voltar);
     return () => { window.removeEventListener('online', voltar); document.removeEventListener('visibilitychange', voltar); };
   }, [email]);
+
+  useEffect(() => {
+    if (!email) return setTemChave(false);
+    if (tela === 'nota') supabase.rpc('tem_chave').then(({ data, error }) => { if (!error) setTemChave(data); });
+  }, [email, tela]);
 
   const { produtos, apelidos, movs, itens } = useMemo(() => {
     const de = <T,>(t: Tabela) => dados.filter((l) => l.tabela === t).map((l) => l.dados as unknown as T);
@@ -166,7 +172,7 @@ function App() {
   const ir = (t: Tela) => { setTela(t); setAviso(''); };
   const abas = ([['nota', '📷 Nota'], ['contar', '🔢 Contar'], ['comprar', '🛒 Comprar'], ['estoque', '📦 Estoque'], ['mais', '⋯ Mais']] as [Tela, string][]).filter(([t]) => pode(t));
   const passos: [boolean, string, Tela][] = [
-    [!!email, 'Entrar com o Google e colar a chave da IA', 'mais'],
+    [!!email && temChave, email ? 'Colar a chave da IA' : 'Entrar com o Google e colar a chave da IA', 'mais'],
     [notas.length > 0, admin ? 'Fotografar e conferir a primeira nota' : 'Fotografar a primeira nota', 'nota'],
     [movs.some((m) => m.tipo === 'contagem'), 'Fazer a primeira contagem', 'contar'],
   ];
