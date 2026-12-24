@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import { apagar, gravarLinha, linhas, listar, salvar, type Linha, type Nota, type Tabela } from './banco';
 import { Comprar, montarLista } from './Comprar';
-import { qtd, reais } from './comum';
+import { PAPEIS, papelGuardado, qtd, reais, type Papel } from './comum';
 import { Conferir, type ItemConferido } from './Conferir';
 import { placar } from './conquistas';
 import { Conta } from './Conta';
@@ -17,6 +17,13 @@ import './estilo.css';
 
 type Tela = 'nota' | 'conferir' | 'contar' | 'comprar' | 'estoque' | 'mais';
 
+// O que cada área vê. O banco aplica as mesmas regras.
+const AREAS: Record<Papel, Tela[]> = {
+  admin: ['nota', 'conferir', 'contar', 'comprar', 'estoque', 'mais'],
+  comprador: ['nota', 'comprar', 'estoque', 'mais'],
+  cozinha: ['nota', 'contar', 'mais'],
+};
+
 function App() {
   const [notas, setNotas] = useState<Nota[]>([]);
   const [dados, setDados] = useState<Linha[]>([]);
@@ -28,6 +35,10 @@ function App() {
   const [guia, setGuia] = useState(() => !localStorage.getItem('guiaVisto'));
   const [listaCompleta, setListaCompleta] = useState(() => !!localStorage.getItem('lista100'));
 
+  const [papel, setPapel] = useState<Papel>(papelGuardado);
+  const admin = papel === 'admin';
+  const pode = (t: Tela) => AREAS[papel].includes(t);
+
   const carregar = () => Promise.all([listar(), linhas()])
     .then(([n, l]) => { setNotas(n.filter((x) => !x.apagada)); setDados(l); })
     .catch(() => setAviso('Não consegui abrir os dados guardados. Feche e abra o app.'));
@@ -37,6 +48,7 @@ function App() {
     setNuvem('Sincronizando…');
     try {
       await sincronizar();
+      setPapel(papelGuardado());
       const { data } = await supabase.from('restaurantes').select('dia_compra').maybeSingle();
       if (data) { setDiaCompra(data.dia_compra); localStorage.setItem('diaCompra', String(data.dia_compra)); }
       setNuvem('Tudo sincronizado ✓');
@@ -135,14 +147,14 @@ function App() {
     e.target.value = '';
     if (!foto) return;
     const ok = await gravar(async () => salvar({ id: crypto.randomUUID(), foto: await reduzir(foto).catch(() => foto), criadaEm: new Date().toISOString(), pendente: !!restauranteAtual() || undefined }));
-    if (ok) { setTela('conferir'); setAviso('Foto guardada. Boa!'); }
+    if (ok) { if (admin) setTela('conferir'); setAviso(admin ? 'Foto guardada. Boa!' : 'Foto enviada para o administrador conferir. Boa!'); }
   }
 
   function registrar(produtoId: string, tipo: 'contagem' | 'perda', quantidade: number) {
     guardar('movimentos', [{ id: crypto.randomUUID(), produto_id: produtoId, tipo, quantidade, quando: new Date().toISOString() }]);
     // Contagem nova refaz a sugestão deste produto.
     const linha = itens.find((i) => i.id === produtoId);
-    if (tipo === 'contagem' && linha) guardar('lista', [limpo(linha)]);
+    if (tipo === 'contagem' && linha && pode('comprar')) guardar('lista', [limpo(linha)]);
   }
 
   function encerrar() {
@@ -151,12 +163,13 @@ function App() {
   }
 
   const ir = (t: Tela) => { setTela(t); setAviso(''); };
-  const abas: [Tela, string][] = [['nota', '📷 Nota'], ['contar', '🔢 Contar'], ['comprar', '🛒 Comprar'], ['estoque', '📦 Estoque'], ['mais', '⋯ Mais']];
+  const abas = ([['nota', '📷 Nota'], ['contar', '🔢 Contar'], ['comprar', '🛒 Comprar'], ['estoque', '📦 Estoque'], ['mais', '⋯ Mais']] as [Tela, string][]).filter(([t]) => pode(t));
   const passos: [boolean, string, Tela][] = [
     [!!email, 'Entrar com o Google e colar a chave da IA', 'mais'],
-    [prontas.length > 0, 'Fotografar e conferir a primeira nota', 'nota'],
+    [notas.length > 0, admin ? 'Fotografar e conferir a primeira nota' : 'Fotografar a primeira nota', 'nota'],
     [movs.some((m) => m.tipo === 'contagem'), 'Fazer a primeira contagem', 'contar'],
   ];
+  if (!admin) passos[0] = [!!email, 'Entrar com o Google', 'mais'];
 
   if (guia) return <main><Guia aoFechar={() => { localStorage.setItem('guiaVisto', '1'); setGuia(false); }} /></main>;
 
@@ -176,29 +189,32 @@ function App() {
             📷 Fotografar nota
             <input type="file" accept="image/*" capture="environment" onChange={fotografar} />
           </label>
-          {fila.length > 0 && <button className="fraco" onClick={() => ir('conferir')}>Conferir {fila.length} pendente(s)</button>}
-          {passos.some(([feito]) => !feito) && <>
+          {fila.length > 0 && (admin
+            ? <button className="fraco" onClick={() => ir('conferir')}>Conferir {fila.length} pendente(s)</button>
+            : <p className="dica">{fila.length} foto(s) esperando o administrador conferir.</p>)}
+          {passos.some(([feito, , destino]) => !feito && pode(destino)) && <>
             <h2>Primeiros passos</h2>
-            <ul>{passos.map(([feito, texto, destino]) => <li key={texto} className={feito ? 'falta' : ''}><button className="passo" onClick={() => ir(destino)}>{feito ? '✅' : '⬜'} {texto}</button></li>)}</ul>
+            <ul>{passos.filter(([, , destino]) => pode(destino)).map(([feito, texto, destino]) => <li key={texto} className={feito ? 'falta' : ''}><button className="passo" onClick={() => ir(destino)}>{feito ? '✅' : '⬜'} {texto}</button></li>)}</ul>
           </>}
         </div>
       )}
 
-      {tela === 'conferir' && (fila[0]
+      {tela === 'conferir' && admin && (fila[0]
         ? <Conferir key={fila[0].id} nota={fila[0]} faltam={fila.length} produtos={produtos} apelidos={apelidos} aoSalvar={conferir} aoApagar={() => excluir(fila[0])} />
         : <p className="dica">Nada pendente. Mesa limpa! 🎉</p>)}
 
-      {tela === 'contar' && <Contar produtos={produtos} movs={movs} aoRegistrar={registrar} />}
-      {tela === 'comprar' && <Comprar lista={lista} aoMudar={(l) => guardar('lista', l)} aoEncerrar={encerrar} />}
-      {tela === 'estoque' && <Estoque produtos={produtos} movs={movs} apelidos={apelidos} aoSalvar={(x) => guardar('produtos', [x])} />}
+      {tela === 'contar' && pode('contar') && <Contar produtos={produtos} movs={movs} aoRegistrar={registrar} />}
+      {tela === 'comprar' && pode('comprar') && <Comprar lista={lista} aoMudar={(l) => guardar('lista', l)} aoEncerrar={encerrar} />}
+      {tela === 'estoque' && pode('estoque') && <Estoque produtos={produtos} movs={movs} apelidos={apelidos} podeEditar={admin} aoSalvar={(x) => guardar('produtos', [x])} />}
 
       {tela === 'mais' && (
         <div>
           <Conta email={email} estado={nuvem} aoSincronizar={atualizar} />
-          <h2>🧾 Notas conferidas</h2>
+          {email && <p className="dica">Sua área: <b>{PAPEIS[papel]}</b></p>}
+          {admin && <><h2>🧾 Notas conferidas</h2>
           {prontas.length
             ? <ul>{prontas.map((n) => <li key={n.id}><span>{n.loja}<small>{n.data!.split('-').reverse().join('/')}</small></span><b>{reais(n.valor!)}</b></li>)}</ul>
-            : <p>Suas notas conferidas aparecem aqui.</p>}
+            : <p>Suas notas conferidas aparecem aqui.</p>}</>}
           <h2>🏆 Conquistas</h2>
           <ul>{p.medalhas.map((m) => <li key={m.nome} className={m.feito ? 'ganha' : 'falta'}><span>{m.nome}<small>{m.como}</small></span><b>{m.feito ? '🏆' : '○'}</b></li>)}</ul>
           <button className="fraco" onClick={() => setGuia(true)}>Ver o guia de novo</button>

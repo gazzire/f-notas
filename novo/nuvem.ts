@@ -3,6 +3,7 @@ import { App as AppNativo } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { createClient } from '@supabase/supabase-js';
+import { papelGuardado } from './comum';
 import { apagar, gravarLinha, linhas, listar, salvar, tirarLinha, type Nota, type Tabela } from './banco';
 
 // Chave pública: quem protege os dados são as regras do banco (cada equipe só vê o que é do seu restaurante).
@@ -41,6 +42,8 @@ export async function entrarComGoogle() {
 }
 
 const falhou = (error: { message: string } | null) => { if (error) throw new Error(error.message); };
+// O banco recusou porque a função desta pessoa não permite.
+const semPermissao = (error: { code?: string } | null) => error?.code === '42501';
 
 export const restauranteAtual = () => localStorage.getItem('restaurante') ?? undefined;
 
@@ -70,9 +73,11 @@ async function enviarNotas(restaurante: string, usuario: string) {
     if (!n.dono) {
       falhou((await supabase.storage.from('fotos').upload(arquivo, n.foto, { upsert: true, contentType: n.foto.type || 'image/jpeg' })).error);
     }
+    // Só o administrador envia os dados conferidos; os outros enviam a foto.
+    const admin = papelGuardado() === 'admin';
     falhou((await supabase.from('notas').upsert({
-      id: n.id, dono: usuario, criada_em: n.criadaEm, conferida_em: n.conferidaEm ?? null,
-      loja: n.loja ?? null, valor: n.valor ?? null, data: n.data ?? null,
+      id: n.id, dono: usuario, criada_em: n.criadaEm, conferida_em: (admin && n.conferidaEm) || null,
+      loja: (admin && n.loja) || null, valor: admin ? n.valor ?? null : null, data: (admin && n.data) || null,
     })).error);
 
     // Se a nota mudou durante o envio, continua pendente.
@@ -110,15 +115,30 @@ async function receberNotas(restaurante: string) {
 // A ordem importa: movimento e apelido dependem do produto.
 const TABELAS: Tabela[] = ['produtos', 'apelidos', 'movimentos', 'lista'];
 
+async function enviarLinha(tabela: Tabela, dados: { id: string }) {
+  // O preço vai numa tabela separada, que a cozinha não lê.
+  const { preco, ...resto } = dados as { id: string; preco?: number | null };
+  const { error } = await supabase.from(tabela).upsert(resto);
+  if (semPermissao(error)) return false;
+  falhou(error);
+  if (preco != null) falhou((await supabase.from('precos').upsert({ id: dados.id, valor: preco })).error);
+  return true;
+}
+
 async function sincronizarEstoque() {
   for (const tabela of TABELAS) {
     for (const l of (await linhas()).filter((x) => x.tabela === tabela && x.pendente)) {
-      falhou((await supabase.from(tabela).upsert(l.dados)).error);
+      // Mudança que a função não permite é descartada, para não travar o resto.
+      if (!(await enviarLinha(tabela, l.dados))) { await tirarLinha(tabela, l.id); continue; }
       // Se mudou durante o envio, continua pendente.
       const agora = (await linhas()).find((x) => x.tabela === tabela && x.id === l.id);
       if (agora && JSON.stringify(agora.dados) === JSON.stringify(l.dados)) await gravarLinha(tabela, l.dados, false);
     }
     const remotas = await tudo(tabela);
+    if (tabela === 'movimentos') {
+      const precos = new Map((await tudo('precos')).map((p) => [p.id, Number(p.valor)]));
+      for (const m of remotas) m.preco = precos.get(m.id) ?? null;
+    }
     const locais = (await linhas()).filter((x) => x.tabela === tabela);
     const pendentes = new Set(locais.filter((x) => x.pendente).map((x) => x.id));
     for (const { restaurante_id: _, ...r } of remotas) if (!pendentes.has(r.id)) await gravarLinha(tabela, r as { id: string }, false);
@@ -138,6 +158,9 @@ export function sincronizar() {
     const { data: restaurante, error } = await supabase.rpc('entrar_no_restaurante');
     falhou(error);
     localStorage.setItem('restaurante', restaurante);
+    const membro = await supabase.from('membros').select('papel').eq('user_id', usuario).single();
+    falhou(membro.error);
+    localStorage.setItem('papel', membro.data!.papel);
     await enviarNotas(restaurante, usuario);
     await receberNotas(restaurante);
     await sincronizarEstoque();

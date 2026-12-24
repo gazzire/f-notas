@@ -48,3 +48,4 @@ nav button { font-size: 14px; }
   .conferir .largo { grid-column: 1 / -1; }
   .conferir img { max-height: 80vh; }
 }
+.funcao { width: auto; margin: 0; padding: 8px; font-size: 15px; }

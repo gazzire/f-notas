@@ -4,3 +4,8 @@ export const qtd = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDig
 export const numero = (t: string) => Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
 export const emTexto = (v?: number) => (v === undefined ? '' : String(v).replace('.', ','));
 export const UNIDADES = ['un', 'kg', 'g', 'L', 'ml', 'cx', 'pct'];
+
+export type Papel = 'admin' | 'comprador' | 'cozinha';
+export const PAPEIS: Record<Papel, string> = { admin: 'Administrador', comprador: 'Comprador', cozinha: 'Cozinha' };
+/** Sem login, o aparelho é de quem está usando: acesso completo aos próprios dados. */
+export const papelGuardado = () => (localStorage.getItem('papel') as Papel | null) ?? 'admin';
