@@ -123,4 +123,9 @@ function App() {
   );
 }
 
+// Só na versão publicada, para não guardar cópias velhas durante o desenvolvimento.
+if (import.meta.env.PROD) navigator.serviceWorker?.register('./sw.js');
+// Pede ao celular para não apagar as fotos quando faltar espaço.
+navigator.storage?.persist?.();
+
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
