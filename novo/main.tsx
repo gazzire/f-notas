@@ -1,9 +1,10 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { apagar, listar, salvar, type Nota } from './banco';
+import { placar } from './conquistas';
 import './estilo.css';
 
-type Tela = 'foto' | 'conferir' | 'notas';
+type Tela = 'foto' | 'conferir' | 'notas' | 'conquistas';
 const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 function Foto({ foto }: { foto: Blob }) {
@@ -43,6 +44,7 @@ function App() {
   const carregar = () => listar().then(setNotas).catch(() => setAviso('Não consegui abrir as notas guardadas.'));
   useEffect(() => { carregar(); }, []);
 
+  const p = useMemo(() => placar(notas), [notas]);
   const fila = notas.filter((n) => !n.conferidaEm).sort((a, b) => a.criadaEm.localeCompare(b.criadaEm));
   const prontas = notas.filter((n) => n.conferidaEm).sort((a, b) => b.data!.localeCompare(a.data!));
 
@@ -53,7 +55,9 @@ function App() {
       setAviso('Não consegui salvar. Verifique o espaço do aparelho.');
       return;
     }
-    setAviso(frase);
+    const depois = placar([...notas.filter((x) => x.id !== n.id), n]);
+    const nova = depois.medalhas.find((m, i) => m.feito && !p.medalhas[i].feito);
+    setAviso(nova ? `🏆 Conquista: ${nova.nome}` : frase);
     await carregar();
   }
 
@@ -63,12 +67,13 @@ function App() {
     if (foto) gravar({ id: crypto.randomUUID(), foto, criadaEm: new Date().toISOString() }, 'Foto guardada. Boa!');
   }
 
-  const abas: [Tela, string][] = [['foto', 'Fotografar'], ['conferir', `Conferir${fila.length ? ` (${fila.length})` : ''}`], ['notas', 'Notas']];
+  const abas: [Tela, string][] = [['foto', 'Fotografar'], ['conferir', `Conferir${p.pendentes ? ` (${p.pendentes})` : ''}`], ['notas', 'Notas'], ['conquistas', '🏆']];
 
   return (
     <main>
       <header>
         <strong>F-NOTAS</strong>
+        <span>Hoje: {p.hoje} ✓ · Total: {p.total}</span>
       </header>
       {aviso && <div className="aviso" role="status" onClick={() => setAviso('')}>{aviso}</div>}
 
@@ -78,7 +83,7 @@ function App() {
             📷 Fotografar nota
             <input type="file" accept="image/*" capture="environment" onChange={fotografar} />
           </label>
-          {fila.length > 0 && <button className="fraco" onClick={() => setTela('conferir')}>Conferir {fila.length} pendente(s)</button>}
+          {p.pendentes > 0 && <button className="fraco" onClick={() => setTela('conferir')}>Conferir {p.pendentes} pendente(s)</button>}
         </section>
       )}
 
@@ -91,6 +96,10 @@ function App() {
       {tela === 'notas' && (prontas.length
         ? <ul>{prontas.map((n) => <li key={n.id}><span>{n.loja}<small>{n.data!.split('-').reverse().join('/')}</small></span><b>{reais(n.valor!)}</b></li>)}</ul>
         : <p className="dica">Suas notas conferidas aparecem aqui.</p>)}
+
+      {tela === 'conquistas' && (
+        <ul>{p.medalhas.map((m) => <li key={m.nome} className={m.feito ? 'ganha' : 'falta'}><span>{m.nome}<small>{m.como}</small></span><b>{m.feito ? '🏆' : '○'}</b></li>)}</ul>
+      )}
 
       <nav>{abas.map(([id, nome]) => <button key={id} aria-current={tela === id} onClick={() => { setTela(id); setAviso(''); }}>{nome}</button>)}</nav>
     </main>
