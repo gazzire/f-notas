@@ -55,3 +55,18 @@ jobs:
         with:
           name: F-NOTAS-iphone
           path: F-NOTAS.ipa
+
+  # Na main, os três instaladores viram uma versão publicada, com link que não expira.
+  versao:
+    if: github.ref == 'refs/heads/main'
+    needs: [apk, windows, iphone]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true, path: arquivos }
+      - run: mv arquivos/app-debug.apk arquivos/F-NOTAS-android.apk
+      - run: gh release create "v1.0.$GITHUB_RUN_NUMBER" arquivos/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "F-NOTAS 1.0.$GITHUB_RUN_NUMBER" --notes "Android (.apk), Windows (.exe) e iPhone (.ipa sem assinatura). No navegador - https://f-notas.pages.dev"
+        env:
+          GH_TOKEN: ${{ github.token }}
