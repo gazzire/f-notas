@@ -2,7 +2,7 @@
 
 Controle de compras e estoque de restaurante a partir das notas. Feito para o celular, com acesso pelo computador.
 
-**Abra no celular ou no computador:** https://f-notas.bella-deploy.workers.dev
+**Abra no celular ou no computador:** https://f-notas.pages.dev
 
 ## O que faz
 
@@ -32,15 +32,14 @@ A cada mudança o GitHub Actions monta Android (APK), Windows (instalador) e iPh
 | Leitura da nota por IA | Falta testar |
 | Android e iPhone | Falta instalar e testar |
 
-## Publicar no Cloudflare
+## Publicação
 
-Ligue este repositório em **Workers & Pages** e use:
+O Cloudflare Pages publica sozinho a cada Pull Request aceito na `main`:
 
 - Comando de montagem: `npm run build:web`
-- Comando de publicação: `npx wrangler deploy`
-- Variável: `ELECTRON_SKIP_BINARY_DOWNLOAD` = `1`
+- Pasta publicada: `novo/dist`
 
-Depois, cadastre o endereço publicado no Supabase, em **Authentication → URL Configuration**.
+O endereço precisa estar no Supabase, em **Authentication → URL Configuration**.
 
 ## Para desenvolver
 
