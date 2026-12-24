@@ -2,10 +2,12 @@ import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { apagar, listar, salvar, type Nota } from './banco';
 import { placar } from './conquistas';
+import { Conta } from './Conta';
+import { sincronizar, supabase } from './nuvem';
 import { lerNota } from './lerNota';
 import './estilo.css';
 
-type Tela = 'foto' | 'conferir' | 'notas' | 'conquistas';
+type Tela = 'foto' | 'conferir' | 'notas' | 'conquistas' | 'conta';
 const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 function Foto({ foto }: { foto: Blob }) {
@@ -58,8 +60,34 @@ function App() {
   const [notas, setNotas] = useState<Nota[]>([]);
   const [tela, setTela] = useState<Tela>('foto');
   const [aviso, setAviso] = useState('');
-  const carregar = () => listar().then(setNotas).catch(() => setAviso('Não consegui abrir as notas guardadas.'));
+  const [email, setEmail] = useState<string>();
+  const [nuvem, setNuvem] = useState('');
+  const carregar = () => listar().then((l) => setNotas(l.filter((n) => !n.apagada))).catch(() => setAviso('Não consegui abrir as notas guardadas.'));
   useEffect(() => { carregar(); }, []);
+
+  async function atualizar() {
+    setNuvem('Sincronizando…');
+    try {
+      await sincronizar();
+      setNuvem('Tudo sincronizado ✓');
+    } catch {
+      setNuvem('Sem sincronizar agora. As notas estão guardadas neste aparelho.');
+    }
+    await carregar();
+  }
+
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((_evento, sessao) => setEmail(sessao?.user.email));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  // Sincroniza ao entrar e quando a internet volta.
+  useEffect(() => {
+    if (!email) return;
+    atualizar();
+    window.addEventListener('online', atualizar);
+    return () => window.removeEventListener('online', atualizar);
+  }, [email]);
 
   const p = useMemo(() => placar(notas), [notas]);
   const fila = notas.filter((n) => !n.conferidaEm).sort((a, b) => a.criadaEm.localeCompare(b.criadaEm));
@@ -67,7 +95,7 @@ function App() {
 
   async function gravar(n: Nota, frase: string) {
     try {
-      await salvar(n);
+      await salvar({ ...n, pendente: true });
     } catch {
       setAviso('Não consegui salvar. Verifique o espaço do aparelho.');
       return;
@@ -76,6 +104,15 @@ function App() {
     const nova = depois.medalhas.find((m, i) => m.feito && !p.medalhas[i].feito);
     setAviso(nova ? `🏆 Conquista: ${nova.nome}` : frase);
     await carregar();
+    if (email) atualizar();
+  }
+
+  async function excluir(n: Nota) {
+    // Se já está na internet, marca para apagar lá também.
+    if (n.dono) await salvar({ ...n, apagada: true, pendente: true });
+    else await apagar(n.id);
+    await carregar();
+    if (email) atualizar();
   }
 
   function fotografar(e: React.ChangeEvent<HTMLInputElement>) {
@@ -91,6 +128,7 @@ function App() {
       <header>
         <strong>F-NOTAS</strong>
         <span>Hoje: {p.hoje} ✓ · Total: {p.total}</span>
+        <button className="conta" onClick={() => { setTela('conta'); setAviso(''); }}>{email ? '☁️ Conta' : 'Entrar'}</button>
       </header>
       {aviso && <div className="aviso" role="status" onClick={() => setAviso('')}>{aviso}</div>}
 
@@ -107,7 +145,7 @@ function App() {
       {tela === 'conferir' && (fila[0]
         ? <Conferir key={fila[0].id} nota={fila[0]} faltam={fila.length}
             aoSalvar={(n) => gravar(n, 'Uma a menos. 👏')}
-            aoApagar={() => apagar(fila[0].id).then(carregar)} />
+            aoApagar={() => excluir(fila[0])} />
         : <p className="dica">Nada pendente. Mesa limpa! 🎉</p>)}
 
       {tela === 'notas' && (prontas.length
@@ -117,6 +155,8 @@ function App() {
       {tela === 'conquistas' && (
         <ul>{p.medalhas.map((m) => <li key={m.nome} className={m.feito ? 'ganha' : 'falta'}><span>{m.nome}<small>{m.como}</small></span><b>{m.feito ? '🏆' : '○'}</b></li>)}</ul>
       )}
+
+      {tela === 'conta' && <Conta email={email} estado={nuvem} aoSincronizar={atualizar} />}
 
       <nav>{abas.map(([id, nome]) => <button key={id} aria-current={tela === id} onClick={() => { setTela(id); setAviso(''); }}>{nome}</button>)}</nav>
     </main>
