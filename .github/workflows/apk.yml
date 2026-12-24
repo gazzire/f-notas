@@ -1,0 +1,26 @@
+name: APK Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [app-android, main]
+    paths: ['novo/**', 'capacitor.config.json', 'package-lock.json', '.github/workflows/apk.yml']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: npx vite build --config novo/vite.config.ts
+      - run: npx cap sync android
+      - run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        working-directory: novo/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: F-NOTAS-apk
+          path: novo/android/app/build/outputs/apk/debug/app-debug.apk
