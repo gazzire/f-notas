@@ -66,25 +66,12 @@ Tudo ligado a um `restaurante`, para cada um ver só o seu.
 
 Cupom de mercado por foto entra desde a etapa 2.
 
-## Áreas (valem também no banco)
+## Permissões (valem também no banco)
 
-| Área | Vê e faz |
-|---|---|
-| Administrador | tudo: confere notas, preços, estoque, equipe |
-| Comprador | lista de compras, saldo, preços, foto da nota |
-| Cozinha | foto da nota e contagem, sem valores |
-
-Preços ficam na tabela `precos`. Só o administrador confere notas, então a leitura usa a chave dele.
-
-## Duas formas de guardar (escolha no primeiro uso)
-
-| | Google Drive | Equipe (Supabase) |
-|---|---|---|
-| Para quem | uma pessoa | restaurante com equipe |
-| Custo | grátis | grátis até o limite; pode pausar após uma semana parado |
-| Áreas | não | administrador, comprador, cozinha |
-
-Ordem: 1) login e teste da equipe; 2) separar a gaveta (`novo/gaveta.ts`, feito); 3) opção Drive; 4) tela de escolha no guia, só com as duas funcionando.
+Caixinhas por pessoa: conferir, contar, comprar, ver estoque, ver preços, gerenciar usuários. Fotografar todos podem.
+Modelos: Administrador (tudo), Comprador (lista, estoque, preços), Cozinha (contar).
+Ninguém muda as próprias permissões, nem as do dono, nem entrega o que não tem.
+"Ver estoque" esconde a tela; as quantidades em si continuam legíveis para a equipe. Preços são bloqueados no banco.
 
 ## Situação em 24/12/2026
 

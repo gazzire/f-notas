@@ -1,53 +1,59 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PAPEIS, type Papel } from './comum';
+import { MODELOS, nomeDe, PERMISSOES, type Permissao } from './comum';
 import { entrarComGoogle, restauranteAtual, supabase } from './nuvem';
 
 const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
-const opcoes = Object.entries(PAPEIS).map(([v, nome]) => <option key={v} value={v}>{nome}</option>);
+/** Modelo pronto + caixinhas. Só dá para entregar o que quem está mexendo também tem. */
+function Permissoes({ valor, minhas, aoMudar }: { valor: Permissao[]; minhas: Permissao[]; aoMudar: (p: Permissao[]) => void }) {
+  const nome = nomeDe(valor);
+  return (
+    <fieldset className="permissoes">
+      <legend>Pode</legend>
+      <label>Modelo
+        <select value={nome} onChange={(e) => e.target.value in MODELOS && aoMudar(MODELOS[e.target.value].filter((p) => minhas.includes(p)))}>
+          {Object.keys(MODELOS).map((m) => <option key={m}>{m}</option>)}
+          {nome === 'Personalizado' && <option>Personalizado</option>}
+        </select>
+      </label>
+      <label className="marcar"><input type="checkbox" checked disabled />Fotografar notas</label>
+      {(Object.keys(PERMISSOES) as Permissao[]).map((p) => (
+        <label key={p} className="marcar">
+          <input type="checkbox" checked={valor.includes(p)} disabled={!minhas.includes(p)}
+            onChange={(e) => aoMudar(e.target.checked ? [...valor, p] : valor.filter((x) => x !== p))} />
+          {PERMISSOES[p]}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
 
-function Equipe({ email, aoMudar }: { email: string; aoMudar: () => void }) {
-  const [rest, setRest] = useState<{ nome: string; dia_compra: number; dono: string }>();
-  const [membros, setMembros] = useState<{ user_id: string; email: string; papel: Papel }[]>([]);
-  const [convites, setConvites] = useState<{ email: string; papel: Papel }[]>([]);
-  const [papel, setPapel] = useState<Papel>('cozinha');
-  const [eu, setEu] = useState('');
-  const [convite, setConvite] = useState('');
-  const [chave, setChave] = useState('');
-  const [temChave, setTemChave] = useState<boolean>();
+/** Executa uma mudança no servidor, avisa o resultado e atualiza a tela. */
+function useAcao(depois: () => unknown) {
   const [aviso, setAviso] = useState('');
-  const id = restauranteAtual();
-
-  const carregar = useCallback(async () => {
-    const [u, r, m, c, t] = await Promise.all([
-      supabase.auth.getUser(), supabase.from('restaurantes').select('nome, dia_compra, dono').maybeSingle(),
-      supabase.from('membros').select('user_id, email, papel'), supabase.from('convites').select('email, papel'), supabase.rpc('tem_chave'),
-    ]);
-    setEu(u.data.user?.id ?? '');
-    if (r.data) setRest(r.data);
-    setMembros(m.data ?? []);
-    setConvites(c.data ?? []);
-    if (!t.error) setTemChave(t.data);
-  }, []);
-  useEffect(() => { carregar(); }, [carregar, id]);
-
   async function fazer(acao: PromiseLike<{ error: unknown }>, frase: string) {
     const { error } = await acao;
     setAviso(error ? 'Não deu certo. Verifique a internet e tente de novo.' : frase);
-    await carregar();
-    aoMudar();
+    await depois();
     return !error;
   }
+  return { aviso: aviso && <p className="aviso" role="status">{aviso}</p>, fazer };
+}
 
-  const admin = membros.find((m) => m.user_id === eu)?.papel === 'admin';
-  const esperando = convites.filter((c) => !membros.some((m) => m.email === c.email));
+export function ChaveIA() {
+  const [chave, setChave] = useState('');
+  const [temChave, setTemChave] = useState<boolean>();
+  const carregar = useCallback(async () => {
+    const { data, error } = await supabase.rpc('tem_chave');
+    if (!error) setTemChave(data);
+  }, []);
+  useEffect(() => { carregar(); }, [carregar]);
+  const { aviso, fazer } = useAcao(carregar);
 
   return (
-    <>
-      {aviso && <p className="aviso" role="status">{aviso}</p>}
-
-      {admin && <>
+    <div>
       <h2>🔑 Sua chave da IA</h2>
+      {aviso}
       <p>{temChave ? 'Chave guardada ✓ A leitura das notas usa a sua chave.' : 'Sem chave, você digita as notas à mão.'}</p>
       <ol>
         <li>Abra <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a> com a sua conta.</li>
@@ -59,9 +65,40 @@ function Equipe({ email, aoMudar }: { email: string; aoMudar: () => void }) {
         <button>Guardar</button>
       </form>
       {temChave && <button className="fraco" onClick={() => confirm('Remover a sua chave?') && fazer(supabase.rpc('salvar_chave', { nova: '' }), 'Chave removida.')}>Remover chave</button>}
-      </>}
+    </div>
+  );
+}
 
-      <h2>👥 Equipe</h2>
+export function Usuarios({ email, aoMudar }: { email: string; aoMudar: () => void }) {
+  const [rest, setRest] = useState<{ nome: string; dia_compra: number; dono: string }>();
+  const [membros, setMembros] = useState<{ user_id: string; email: string; permissoes: Permissao[] }[]>([]);
+  const [convites, setConvites] = useState<{ email: string; permissoes: Permissao[] }[]>([]);
+  const [novas, setNovas] = useState<Permissao[]>(MODELOS.Cozinha);
+  const [eu, setEu] = useState('');
+  const [convite, setConvite] = useState('');
+  const id = restauranteAtual();
+
+  const carregar = useCallback(async () => {
+    const [u, r, m, c] = await Promise.all([
+      supabase.auth.getUser(), supabase.from('restaurantes').select('nome, dia_compra, dono').maybeSingle(),
+      supabase.from('membros').select('user_id, email, permissoes'), supabase.from('convites').select('email, permissoes'),
+    ]);
+    setEu(u.data.user?.id ?? '');
+    if (r.data) setRest(r.data);
+    setMembros(m.data ?? []);
+    setConvites(c.data ?? []);
+  }, []);
+  useEffect(() => { carregar(); }, [carregar, id]);
+  const { aviso, fazer } = useAcao(async () => { await carregar(); aoMudar(); });
+
+  const minhas = membros.find((m) => m.user_id === eu)?.permissoes ?? [];
+  const admin = minhas.includes('equipe');
+  const esperando = convites.filter((c) => !membros.some((m) => m.email === c.email));
+
+  return (
+    <div>
+      <h2>👥 Usuários</h2>
+      {aviso}
       {admin && rest && (
         <label>Dia da compra
           <select value={rest.dia_compra} onChange={(e) => fazer(supabase.from('restaurantes').update({ dia_compra: Number(e.target.value) }).eq('id', id!), 'Dia da compra salvo ✓')}>
@@ -69,28 +106,37 @@ function Equipe({ email, aoMudar }: { email: string; aoMudar: () => void }) {
           </select>
         </label>
       )}
-      <ul>
-        {membros.map((m) => (
-          <li key={m.user_id}><span>{m.email}<small>{m.user_id === rest?.dono ? 'Dono' : PAPEIS[m.papel]}{m.email === email ? ' · você' : ''}</small></span>
-            {admin && m.user_id !== eu && m.user_id !== rest?.dono && <select className="funcao" aria-label={`Função de ${m.email}`} value={m.papel} onChange={(e) => fazer(supabase.from('membros').update({ papel: e.target.value }).eq('user_id', m.user_id), 'Função alterada ✓')}>{opcoes}</select>}
-            {admin && m.user_id !== eu && m.user_id !== rest?.dono && <button className="x" aria-label={`Remover ${m.email}`} onClick={() => confirm(`Remover ${m.email} da equipe?`) && fazer(supabase.from('membros').delete().eq('user_id', m.user_id), 'Removido.')}>✕</button>}
-          </li>
-        ))}
+      <ul className="usuarios">
+        {membros.map((m) => {
+          const editavel = admin && m.user_id !== eu && m.user_id !== rest?.dono;
+          return (
+            <li key={m.user_id}>
+              <span>{m.email}<small>{m.user_id === rest?.dono ? 'Dono' : nomeDe(m.permissoes)}{m.email === email ? ' · você' : ''}</small></span>
+              {editavel && <>
+                <details>
+                  <summary>Mudar permissões</summary>
+                  <Permissoes valor={m.permissoes} minhas={minhas} aoMudar={(p) => fazer(supabase.from('membros').update({ permissoes: p }).eq('user_id', m.user_id), 'Permissões salvas ✓')} />
+                  <button className="x" onClick={() => confirm(`Remover ${m.email} da equipe?`) && fazer(supabase.from('membros').delete().eq('user_id', m.user_id), 'Removido.')}>Remover da equipe</button>
+                </details>
+              </>}
+            </li>
+          );
+        })}
         {esperando.map((c) => (
-          <li key={c.email} className="falta"><span>{c.email}<small>{PAPEIS[c.papel]} · ainda não entrou</small></span>
-            {admin && <button className="x" aria-label={`Cancelar convite de ${c.email}`} onClick={() => fazer(supabase.from('convites').delete().eq('email', c.email), 'Convite cancelado.')}>✕</button>}
+          <li key={c.email} className="falta"><span>{c.email}<small>{nomeDe(c.permissoes)} · ainda não entrou</small></span>
+            {admin && <button className="x" onClick={() => fazer(supabase.from('convites').delete().eq('email', c.email), 'Convite cancelado.')}>Cancelar convite</button>}
           </li>
         ))}
       </ul>
       {admin && <>
-        <p>Convide pelo e-mail do Google e escolha a área. <b>Cozinha</b>: foto e contagem. <b>Comprador</b>: lista, preços e foto. <b>Administrador</b>: tudo.</p>
-        <form className="linha" onSubmit={async (e) => { e.preventDefault(); if (convite.trim() && await fazer(supabase.from('convites').insert({ email: convite.trim().toLowerCase(), restaurante_id: id, papel }), 'Convite feito ✓')) setConvite(''); }}>
-          <input type="email" aria-label="E-mail da pessoa" placeholder="pessoa@gmail.com" value={convite} onChange={(e) => setConvite(e.target.value)} />
-          <select aria-label="Área" value={papel} onChange={(e) => setPapel(e.target.value as Papel)}>{opcoes}</select>
-          <button>Convidar</button>
+        <h2>Convidar</h2>
+        <form onSubmit={async (e) => { e.preventDefault(); if (convite.trim() && await fazer(supabase.from('convites').insert({ email: convite.trim().toLowerCase(), restaurante_id: id, permissoes: novas }), 'Convite feito ✓')) setConvite(''); }}>
+          <label>E-mail do Google<input type="email" placeholder="pessoa@gmail.com" value={convite} onChange={(e) => setConvite(e.target.value)} /></label>
+          <Permissoes valor={novas} minhas={minhas} aoMudar={setNovas} />
+          <button className="grande">Convidar</button>
         </form>
       </>}
-    </>
+    </div>
   );
 }
 
@@ -102,7 +148,6 @@ export function Conta({ email, estado, aoSincronizar }: { email?: string; estado
       <p className="dica">Você entrou como <b>{email}</b></p>
       <p className="dica" role="status">{estado}</p>
       <button className="fraco" onClick={aoSincronizar}>Sincronizar agora</button>
-      <Equipe email={email} aoMudar={aoSincronizar} />
       <button className="fraco" onClick={() => supabase.auth.signOut()}>Sair</button>
     </div>
   );

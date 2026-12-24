@@ -5,10 +5,28 @@ export const numero = (t: string) => Number(t.includes(',') ? t.replace(/\./g, '
 export const emTexto = (v?: number) => (v === undefined ? '' : String(v).replace('.', ','));
 export const UNIDADES = ['un', 'kg', 'g', 'L', 'ml', 'cx', 'pct'];
 
-export type Papel = 'admin' | 'comprador' | 'cozinha';
-export const PAPEIS: Record<Papel, string> = { admin: 'Administrador', comprador: 'Comprador', cozinha: 'Cozinha' };
+export const PERMISSOES = {
+  conferir: 'Conferir notas e mudar o estoque',
+  contar: 'Contar o estoque',
+  comprar: 'Lista de compras',
+  estoque: 'Ver a planilha de estoque',
+  precos: 'Ver preços',
+  equipe: 'Gerenciar usuários',
+};
+export type Permissao = keyof typeof PERMISSOES;
+const TODAS = Object.keys(PERMISSOES) as Permissao[];
+
+// Modelos prontos; cada pessoa pode ser ajustada caixinha por caixinha.
+export const MODELOS: Record<string, Permissao[]> = {
+  Administrador: TODAS,
+  Comprador: ['comprar', 'estoque', 'precos'],
+  Cozinha: ['contar'],
+};
+export const nomeDe = (p: Permissao[]) =>
+  Object.keys(MODELOS).find((m) => MODELOS[m].length === p.length && MODELOS[m].every((x) => p.includes(x))) ?? 'Personalizado';
+
 /** Sem login, o aparelho é de quem está usando: acesso completo aos próprios dados. */
-export const papelGuardado = () => (localStorage.getItem('papel') as Papel | null) ?? 'admin';
+export const permissoesGuardadas = (): Permissao[] => JSON.parse(localStorage.getItem('permissoes') ?? 'null') ?? TODAS;
 
 export const AVISO_SOB_MEDIDA = 'Precisa que o app funcione de outro jeito? Estou disponível para programar de acordo com o seu negócio.';
 export const CONTATO = 'gazzire@gmail.com';
