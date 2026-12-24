@@ -9,3 +9,6 @@ export type Papel = 'admin' | 'comprador' | 'cozinha';
 export const PAPEIS: Record<Papel, string> = { admin: 'Administrador', comprador: 'Comprador', cozinha: 'Cozinha' };
 /** Sem login, o aparelho é de quem está usando: acesso completo aos próprios dados. */
 export const papelGuardado = () => (localStorage.getItem('papel') as Papel | null) ?? 'admin';
+
+export const AVISO_SOB_MEDIDA = 'Precisa que o app funcione de outro jeito? Estou disponível para programar de acordo com o seu negócio.';
+export const CONTATO = 'gazzire@gmail.com';
