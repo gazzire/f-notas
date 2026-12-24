@@ -3,10 +3,10 @@ import { createRoot } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import { apagar, gravarLinha, linhas, listar, salvar, type Linha, type Nota, type Tabela } from './banco';
 import { Comprar, montarLista } from './Comprar';
-import { AVISO_SOB_MEDIDA, CONTATO, PAPEIS, papelGuardado, qtd, reais, type Papel } from './comum';
+import { AVISO_SOB_MEDIDA, CONTATO, nomeDe, permissoesGuardadas, qtd, reais, type Permissao } from './comum';
 import { Conferir, type ItemConferido } from './Conferir';
 import { placar } from './conquistas';
-import { Conta } from './Conta';
+import { ChaveIA, Conta, Usuarios } from './Conta';
 import { Contar } from './Contar';
 import { alta, chaveTexto, diasAteCompra, type Apelido, type ItemLista, type Movimento, type Produto } from './estoque';
 import { Estoque } from './TelaEstoque';
@@ -16,14 +16,10 @@ import { gaveta } from './gaveta';
 import { restauranteAtual, supabase } from './nuvem';
 import './estilo.css';
 
-type Tela = 'nota' | 'conferir' | 'contar' | 'comprar' | 'estoque' | 'mais';
+type Tela = 'nota' | 'conferir' | 'contar' | 'comprar' | 'estoque' | 'mais' | 'ia' | 'usuarios';
 
-// O que cada área vê. O banco aplica as mesmas regras.
-const AREAS: Record<Papel, Tela[]> = {
-  admin: ['nota', 'conferir', 'contar', 'comprar', 'estoque', 'mais'],
-  comprador: ['nota', 'comprar', 'estoque', 'mais'],
-  cozinha: ['nota', 'contar', 'mais'],
-};
+// Permissão que cada tela pede. Sem entrada aqui, todos veem. O banco aplica as mesmas regras.
+const PEDE: Partial<Record<Tela, Permissao>> = { conferir: 'conferir', ia: 'conferir', contar: 'contar', comprar: 'comprar', estoque: 'estoque' };
 
 function App() {
   const [notas, setNotas] = useState<Nota[]>([]);
@@ -38,9 +34,9 @@ function App() {
   const [guia, setGuia] = useState(() => !localStorage.getItem('guiaVisto'));
   const [listaCompleta, setListaCompleta] = useState(() => !!localStorage.getItem('lista100'));
 
-  const [papel, setPapel] = useState<Papel>(papelGuardado);
-  const admin = papel === 'admin';
-  const pode = (t: Tela) => AREAS[papel].includes(t);
+  const [permissoes, setPermissoes] = useState(permissoesGuardadas);
+  const confere = permissoes.includes('conferir');
+  const pode = (t: Tela) => !PEDE[t] || permissoes.includes(PEDE[t]!);
 
   const carregar = () => Promise.all([listar(), linhas()])
     .then(([n, l]) => { setNotas(n.filter((x) => !x.apagada)); setDados(l); })
@@ -51,7 +47,7 @@ function App() {
     setNuvem('Sincronizando…');
     try {
       await gaveta.sincronizar();
-      setPapel(papelGuardado());
+      setPermissoes(permissoesGuardadas());
       const { data } = await supabase.from('restaurantes').select('dia_compra').maybeSingle();
       if (data) { setDiaCompra(data.dia_compra); localStorage.setItem('diaCompra', String(data.dia_compra)); }
       setNuvem('Tudo sincronizado ✓');
@@ -158,7 +154,7 @@ function App() {
     e.target.value = '';
     if (!foto) return;
     const ok = await gravar(async () => salvar({ id: crypto.randomUUID(), foto: await reduzir(foto).catch(() => foto), criadaEm: new Date().toISOString(), pendente: !!restauranteAtual() || undefined }));
-    if (ok) { if (admin) setTela('conferir'); setAviso(admin ? 'Foto guardada. Boa!' : 'Foto enviada para o administrador conferir. Boa!'); }
+    if (ok) { if (confere) setTela('conferir'); setAviso(confere ? 'Foto guardada. Boa!' : 'Foto enviada para o administrador conferir. Boa!'); }
   }
 
   function registrar(produtoId: string, tipo: 'contagem' | 'perda', quantidade: number) {
@@ -176,11 +172,11 @@ function App() {
   const ir = (t: Tela) => { setTela(t); setAviso(''); };
   const abas = ([['nota', '📷 Nota'], ['contar', '🔢 Contar'], ['comprar', '🛒 Comprar'], ['estoque', '📦 Estoque'], ['mais', '⋯ Mais']] as [Tela, string][]).filter(([t]) => pode(t));
   const passos: [boolean, string, Tela][] = [
-    [!!email && temChave, email ? 'Colar a chave da IA' : 'Entrar com o Google e colar a chave da IA', 'mais'],
-    [notas.length > 0, admin ? 'Fotografar e conferir a primeira nota' : 'Fotografar a primeira nota', 'nota'],
+    [!!email && temChave, email ? 'Colar a chave da IA' : 'Entrar com o Google e colar a chave da IA', email ? 'ia' : 'mais'],
+    [notas.length > 0, confere ? 'Fotografar e conferir a primeira nota' : 'Fotografar a primeira nota', 'nota'],
     [movs.some((m) => m.tipo === 'contagem'), 'Fazer a primeira contagem', 'contar'],
   ];
-  if (!admin) passos[0] = [!!email, 'Entrar com o Google', 'mais'];
+  if (!confere) passos[0] = [!!email, 'Entrar com o Google', 'mais'];
 
   if (guia) return <main><Guia aoFechar={() => { localStorage.setItem('guiaVisto', '1'); setGuia(false); }} /></main>;
 
@@ -206,7 +202,7 @@ function App() {
             📷 Fotografar nota
             <input type="file" accept="image/*" capture="environment" onChange={fotografar} />
           </label>
-          {fila.length > 0 && (admin
+          {fila.length > 0 && (confere
             ? <button className="fraco" onClick={() => ir('conferir')}>Conferir {fila.length} pendente(s)</button>
             : <p className="dica">{fila.length} foto(s) esperando o administrador conferir.</p>)}
           {passos.some(([feito, , destino]) => !feito && pode(destino)) && <>
@@ -216,19 +212,23 @@ function App() {
         </div>
       )}
 
-      {tela === 'conferir' && admin && (fila[0]
+      {tela === 'conferir' && confere && (fila[0]
         ? <Conferir key={fila[0].id} nota={fila[0]} faltam={fila.length} produtos={produtos} apelidos={apelidos} aoSalvar={conferir} aoApagar={() => excluir(fila[0])} />
         : <p className="dica">Nada pendente. Mesa limpa! 🎉</p>)}
 
       {tela === 'contar' && pode('contar') && <Contar produtos={produtos} movs={movs} aoRegistrar={registrar} />}
       {tela === 'comprar' && pode('comprar') && <Comprar lista={lista} aoMudar={(l) => guardar('lista', l)} aoEncerrar={encerrar} />}
-      {tela === 'estoque' && pode('estoque') && <Estoque produtos={produtos} movs={movs} apelidos={apelidos} podeEditar={admin} aoSalvar={(x) => guardar('produtos', [x])} />}
+      {tela === 'estoque' && pode('estoque') && <Estoque produtos={produtos} movs={movs} apelidos={apelidos} podeEditar={confere} aoSalvar={(x) => guardar('produtos', [x])} />}
 
       {tela === 'mais' && (
         <div>
           <Conta email={email} estado={nuvem} aoSincronizar={atualizar} />
-          {email && <p className="dica">Sua área: <b>{PAPEIS[papel]}</b></p>}
-          {admin && <><h2>🧾 Notas conferidas</h2>
+          {email && <>
+            {pode('ia') && <button className="fraco" onClick={() => ir('ia')}>🔑 Chave da IA</button>}
+            <button className="fraco" onClick={() => ir('usuarios')}>👥 Usuários</button>
+          </>}
+          {email && <p className="dica">Seu perfil: <b>{nomeDe(permissoes)}</b></p>}
+          {confere && <><h2>🧾 Notas conferidas</h2>
           {prontas.length
             ? <ul>{prontas.map((n) => <li key={n.id}><span>{n.loja}<small>{n.data!.split('-').reverse().join('/')}</small></span><b>{reais(n.valor!)}</b></li>)}</ul>
             : <p>Suas notas conferidas aparecem aqui.</p>}</>}
@@ -241,7 +241,12 @@ function App() {
         </div>
       )}
 
-      <nav>{abas.map(([id, nome]) => <button key={id} aria-current={tela === id} onClick={() => ir(id)}>{nome}</button>)}</nav>
+      {(tela === 'ia' || tela === 'usuarios') && email && pode(tela) && <>
+        <button className="x" onClick={() => ir('mais')}>← Voltar</button>
+        {tela === 'ia' ? <ChaveIA /> : <Usuarios email={email} aoMudar={atualizar} />}
+      </>}
+
+      <nav>{abas.map(([id, nome]) => <button key={id} aria-current={tela === id || (id === 'mais' && (tela === 'ia' || tela === 'usuarios'))} onClick={() => ir(id)}>{nome}</button>)}</nav>
     </main>
   );
 }

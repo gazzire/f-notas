@@ -3,7 +3,7 @@ import { App as AppNativo } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { createClient } from '@supabase/supabase-js';
-import { papelGuardado } from './comum';
+import { permissoesGuardadas } from './comum';
 import { apagar, gravarLinha, linhas, listar, salvar, tirarLinha, type Nota, type Tabela } from './banco';
 
 // Chave pública: quem protege os dados são as regras do banco (cada equipe só vê o que é do seu restaurante).
@@ -73,11 +73,11 @@ async function enviarNotas(restaurante: string, usuario: string) {
     if (!n.dono) {
       falhou((await supabase.storage.from('fotos').upload(arquivo, n.foto, { upsert: true, contentType: n.foto.type || 'image/jpeg' })).error);
     }
-    // Só o administrador envia os dados conferidos; os outros enviam a foto.
-    const admin = papelGuardado() === 'admin';
+    // Só quem pode conferir envia os dados; os outros enviam a foto.
+    const confere = permissoesGuardadas().includes('conferir');
     falhou((await supabase.from('notas').upsert({
-      id: n.id, dono: usuario, criada_em: n.criadaEm, conferida_em: (admin && n.conferidaEm) || null,
-      loja: (admin && n.loja) || null, valor: admin ? n.valor ?? null : null, data: (admin && n.data) || null,
+      id: n.id, dono: usuario, criada_em: n.criadaEm, conferida_em: (confere && n.conferidaEm) || null,
+      loja: (confere && n.loja) || null, valor: confere ? n.valor ?? null : null, data: (confere && n.data) || null,
     })).error);
 
     // Se a nota mudou durante o envio, continua pendente.
@@ -158,9 +158,9 @@ export function sincronizar() {
     const { data: restaurante, error } = await supabase.rpc('entrar_no_restaurante');
     falhou(error);
     localStorage.setItem('restaurante', restaurante);
-    const membro = await supabase.from('membros').select('papel').eq('user_id', usuario).single();
+    const membro = await supabase.from('membros').select('permissoes').eq('user_id', usuario).single();
     falhou(membro.error);
-    localStorage.setItem('papel', membro.data!.papel);
+    localStorage.setItem('permissoes', JSON.stringify(membro.data!.permissoes));
     await enviarNotas(restaurante, usuario);
     await receberNotas(restaurante);
     await sincronizarEstoque();
