@@ -6,6 +6,10 @@ on:
     paths: ['novo/**', 'capacitor.config.json', 'electron-builder.json', 'package-lock.json', '.github/workflows/apk.yml']
 permissions:
   contents: read
+# Cada cópia monta com o próprio banco (Settings > Secrets and variables > Actions > Variables).
+env:
+  VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+  VITE_SUPABASE_KEY: ${{ vars.SUPABASE_KEY }}
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -67,6 +71,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { merge-multiple: true, path: arquivos }
       - run: mv arquivos/app-debug.apk arquivos/F-NOTAS-android.apk
-      - run: gh release create "v1.0.$GITHUB_RUN_NUMBER" arquivos/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "F-NOTAS 1.0.$GITHUB_RUN_NUMBER" --notes "Android (.apk), Windows (.exe) e iPhone (.ipa sem assinatura). No navegador - https://f-notas.pages.dev"
+      - run: gh release create "v1.0.$GITHUB_RUN_NUMBER" arquivos/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "F-NOTAS 1.0.$GITHUB_RUN_NUMBER" --notes "Android (.apk), Windows (.exe) e iPhone (.ipa sem assinatura)."
         env:
           GH_TOKEN: ${{ github.token }}

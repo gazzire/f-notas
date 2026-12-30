@@ -6,8 +6,13 @@ import { createClient } from '@supabase/supabase-js';
 import { permissoesGuardadas } from './comum';
 import { apagar, gravarLinha, linhas, listar, salvar, tirarLinha, type Nota, type Tabela } from './banco';
 
-// Chave pública: quem protege os dados são as regras do banco (cada equipe só vê o que é do seu restaurante).
-export const supabase = createClient('https://llwbetamkmbqxehxfirf.supabase.co', 'sb_publishable_Gghnaq7ZB6QQWtRyfAPr1g_XnmBYaA9', {
+// Cada cópia usa o próprio banco: o endereço vem das variáveis de quem monta o app, nunca do código.
+// Sem elas o app funciona só neste aparelho. A chave é a publicável: quem protege os dados são as regras do banco.
+const URL_DO_BANCO = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const CHAVE_PUBLICA = import.meta.env.VITE_SUPABASE_KEY as string | undefined;
+export const temNuvem = !!(URL_DO_BANCO && CHAVE_PUBLICA);
+
+export const supabase = createClient(URL_DO_BANCO || 'http://localhost', CHAVE_PUBLICA || 'sem-servidor', {
   auth: { flowType: 'pkce' },
 });
 

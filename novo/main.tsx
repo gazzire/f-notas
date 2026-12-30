@@ -60,8 +60,10 @@ function App() {
       const { data } = await supabase.from('restaurantes').select('dia_compra').maybeSingle();
       if (data) { setDiaCompra(data.dia_compra); localStorage.setItem('diaCompra', String(data.dia_compra)); }
       setNuvem('Tudo sincronizado ✓');
-    } catch {
-      setNuvem('Sem sincronizar agora. Tudo está guardado neste aparelho.');
+    } catch (erro) {
+      setNuvem(String(erro).includes('sem convite')
+        ? 'Este F-NOTAS é particular. Peça um convite a quem administra, ou monte o seu.'
+        : 'Sem sincronizar agora. Tudo está guardado neste aparelho.');
     }
     await carregar();
   }

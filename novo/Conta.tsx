@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { limparAparelho } from './banco';
 import { CONTATO, MODELOS, nomeDe, PERMISSOES, type Permissao } from './comum';
-import { entrarComGoogle, restauranteAtual, supabase } from './nuvem';
+import { entrarComGoogle, restauranteAtual, supabase, temNuvem } from './nuvem';
 
 const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
@@ -186,6 +186,8 @@ export function Conta({ email, estado, aoSincronizar }: { email?: string; estado
       <ApagarConta />
     </div>
   );
+
+  if (!temNuvem) return <p className="dica">Esta cópia não tem servidor: tudo fica só neste aparelho.</p>;
 
   return (
     <div>
