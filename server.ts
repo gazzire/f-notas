@@ -42,8 +42,9 @@ app.get('/api/health', (req, res) => {
 
 // Endpoint for processing invoice image/PDF with Gemini OCR & structured extraction
 app.post('/api/documents/process-image', async (req, res) => {
+  // fora do try para o plano B (catch) também enxergar
+  const { imageBase64, mimeType = 'image/jpeg', fileName = 'documento.jpg', produtosExistentes = [] } = req.body || {};
   try {
-    const { imageBase64, mimeType = 'image/jpeg', fileName = 'documento.jpg', produtosExistentes = [] } = req.body;
 
     if (!imageBase64) {
       return res.status(400).json({ error: 'Nenhuma imagem ou documento fornecido.' });
@@ -219,8 +220,9 @@ Retorne exclusivamente um objeto JSON seguindo a estrutura esperada.`;
 
 // Endpoint for AI matching suggestions between invoice items and registered catalog
 app.post('/api/documents/suggest-matching', async (req, res) => {
+  // fora do try para o plano B (catch) também enxergar
+  const { itemDescricao, produtosCadastrados = [] } = req.body || {};
   try {
-    const { itemDescricao, produtosCadastrados = [] } = req.body;
     if (!itemDescricao || !Array.isArray(produtosCadastrados) || produtosCadastrados.length === 0) {
       return res.json({ sugestaoId: null, confianca: 0, justificativa: 'Sem itens para comparar' });
     }
