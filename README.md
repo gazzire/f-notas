@@ -1,61 +1,63 @@
 # F-NOTAS
 
-Controle de compras e estoque de restaurante a partir das notas. Feito para o celular, com acesso pelo computador.
+<a href="README.pt-BR.md"><img src="https://img.shields.io/badge/Ler%20em-Portugu%C3%AAs-2ea44f?style=for-the-badge" alt="Ler em Português"></a>
 
-**Abra no celular ou no computador:** https://f-notas.pages.dev
+Restaurant purchase and stock control from receipts. Made for the phone, also usable on a computer. The app is in Portuguese.
 
-## O que faz
+**Open it on your phone or computer:** https://f-notas.pages.dev
 
-- Fotografa a nota e a IA separa loja, data, valor e itens.
-- Estoque, contagem e lista de compras com sugestão de quantidade.
-- Equipe por convite, com permissões marcadas por pessoa.
-- Guia passo a passo e conquistas.
+## What it does
 
-## Como começar
+- Photograph a receipt and AI separates store, date, total and items.
+- Stock, counting and a shopping list with suggested quantities.
+- Invite your team and choose what each person may do.
+- Step-by-step guide and achievements.
 
-1. Entre com a sua conta do Google.
-2. Em **Mais → Chave da IA**, cole a sua chave gratuita do [Google AI Studio](https://aistudio.google.com/apikey).
-3. Toque em **Fotografar nota** e confira os itens.
+## Getting started
 
-A chave fica na sua conta: vale no celular e no computador.
+1. Sign in with your Google account.
+2. In **Mais → Chave da IA**, paste your free key from [Google AI Studio](https://aistudio.google.com/apikey).
+3. Tap **Fotografar nota** and check the items.
 
-## Aplicativos
+The key stays in your account: it works on the phone and on the computer.
 
-A cada mudança o GitHub Actions monta Android (APK), Windows (instalador) e iPhone (IPA sem assinatura) e publica tudo em [Releases](../../releases/latest).
+## Apps
 
-## Situação
+On every change to the app, GitHub Actions builds Android (APK), Windows (installer) and iPhone (unsigned IPA) and publishes them in [Releases](../../releases/latest).
 
-| Parte | Estado |
+## Status
+
+| Part | State |
 | --- | --- |
-| Login Google, sincronização e permissões | Testado no computador |
-| App Windows | Instalado e com login testado |
-| Leitura da nota por IA | Falta testar |
-| No celular, pelo navegador | Login testado |
-| Apps instalados de Android e iPhone | Falta instalar e testar |
+| Google sign-in, sync and permissions | Tested on the computer |
+| Windows app | Installed, sign-in tested |
+| Receipt reading by AI | Not tested yet |
+| On the phone, through the browser | Sign-in tested |
+| Installed Android and iPhone apps | Not installed or tested yet |
 
-## Publicação
+## Publishing
 
-O Cloudflare Pages publica sozinho a cada Pull Request aceito na `main`:
+Cloudflare Pages publishes on its own at each Pull Request accepted into `main`:
 
-- Comando de montagem: `npm run build:web`
-- Pasta publicada: `novo/dist`
+- Build command: `npm run build:web`
+- Published folder: `novo/dist`
 
-O endereço precisa estar no Supabase, em **Authentication → URL Configuration**.
+The address must be listed in Supabase, under **Authentication → URL Configuration**.
 
-## Para desenvolver
+## Development
 
 ```bash
 npm install
-npx vite --config novo/vite.config.ts   # abre em http://localhost:5180
+npx vite --config novo/vite.config.ts   # opens at http://localhost:5180
 npx tsx --test novo/estoque.test.ts
 ```
 
-O app está em `novo/`, o banco e a função de leitura usam Supabase (`supabase/`), e o desenho do estoque está em [docs/estoque.md](docs/estoque.md).
+The app is in `novo/`, the database and the reading function use Supabase (`supabase/`), and the stock design is in [docs/estoque.md](docs/estoque.md) (Portuguese).
 
-## Créditos
+## Credits
 
-- **André Gazire**: ideia, direção e testes.
-- **Gemini (Google)**: primeira versão do F-NOTAS.
-- **Claude (Anthropic)**: desenvolvimento da versão atual, junto com o André.
+- **André Gazire**: idea, direction and testing.
+- **Gemini (Google)**: first version of F-NOTAS.
+- **Claude (Anthropic)**: development of the current version, together with André.
 
-Quer o app ajustado ao seu negócio? gazzire@gmail.com
+Want the app adjusted to your business? gazzire@gmail.com
