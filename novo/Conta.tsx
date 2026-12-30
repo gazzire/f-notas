@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { MODELOS, nomeDe, PERMISSOES, type Permissao } from './comum';
+import { limparAparelho } from './banco';
+import { CONTATO, MODELOS, nomeDe, PERMISSOES, type Permissao } from './comum';
 import { entrarComGoogle, restauranteAtual, supabase } from './nuvem';
 
 const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -140,6 +141,39 @@ export function Usuarios({ email, aoMudar }: { email: string; aoMudar: () => voi
   );
 }
 
+function ApagarConta() {
+  const [texto, setTexto] = useState('');
+  const [aviso, setAviso] = useState('');
+  const [indo, setIndo] = useState(false);
+
+  async function apagarTudo(e: React.FormEvent) {
+    e.preventDefault();
+    setIndo(true);
+    setAviso('Apagando…');
+    const { error } = await supabase.functions.invoke('apagar-conta', { body: { confirmar: 'APAGAR' } });
+    if (error) {
+      setIndo(false);
+      setAviso(`Não deu para apagar. Verifique a internet ou escreva para ${CONTATO}.`);
+      return;
+    }
+    await supabase.auth.signOut({ scope: 'local' });
+    await limparAparelho();
+    location.reload();
+  }
+
+  return (
+    <details>
+      <summary>Apagar minha conta</summary>
+      <p className="dica">Não dá para desfazer. Se você criou o restaurante, somem as notas, as fotos, o estoque e o acesso de toda a equipe. Se você entrou por convite, sai só a sua conta e as notas ficam com o restaurante.</p>
+      <form onSubmit={apagarTudo}>
+        <label>Para confirmar, escreva APAGAR<input value={texto} autoCapitalize="characters" autoComplete="off" onChange={(e) => setTexto(e.target.value)} /></label>
+        <button className="x" disabled={indo || texto.trim().toUpperCase() !== 'APAGAR'}>Apagar minha conta de vez</button>
+      </form>
+      {aviso && <p className="dica" role="status">{aviso}</p>}
+    </details>
+  );
+}
+
 export function Conta({ email, estado, aoSincronizar }: { email?: string; estado: string; aoSincronizar: () => void }) {
   const [aviso, setAviso] = useState('');
 
@@ -149,6 +183,7 @@ export function Conta({ email, estado, aoSincronizar }: { email?: string; estado
       <p className="dica" role="status">{estado}</p>
       <button className="fraco" onClick={aoSincronizar}>Sincronizar agora</button>
       <button className="fraco" onClick={() => supabase.auth.signOut()}>Sair</button>
+      <ApagarConta />
     </div>
   );
 

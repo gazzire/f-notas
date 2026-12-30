@@ -34,6 +34,13 @@ async function operar<T>(modo: IDBTransactionMode, acao: (s: IDBObjectStore) => 
   });
 }
 
+/** Limpa tudo o que o app guardou neste aparelho. */
+export async function limparAparelho() {
+  await operar('readwrite', (s) => s.clear());
+  await operar('readwrite', (s) => s.clear(), 'linhas');
+  localStorage.clear();
+}
+
 export const listar = () => operar<Nota[]>('readonly', (s) => s.getAll());
 export const salvar = (n: Nota) => operar('readwrite', (s) => s.put(n));
 export const apagar = (id: string) => operar('readwrite', (s) => s.delete(id));
