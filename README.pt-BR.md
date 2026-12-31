@@ -4,8 +4,6 @@
 
 Controle de compras e estoque de restaurante a partir das notas. Feito para o celular, com acesso pelo computador.
 
-**Abra no celular ou no computador:** https://f-notas.pages.dev
-
 ## O que faz
 
 - Fotografa a nota e a IA separa loja, data, valor e itens.
@@ -27,7 +25,7 @@ A chave fica na sua conta: vale no celular e no computador.
 
 ## Aplicativos
 
-A cada mudança o GitHub Actions monta Android (APK), Windows (instalador) e iPhone (IPA sem assinatura) e publica tudo em [Releases](../../releases/latest).
+Este repositório não publica instaladores prontos: eles ficariam presos ao banco do autor. Na [sua própria cópia](docs/cada-um-o-seu.md), o GitHub Actions monta Android (APK), Windows (instalador) e iPhone (IPA sem assinatura) com as suas contas.
 
 ## Situação
 
