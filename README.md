@@ -4,8 +4,6 @@
 
 Restaurant purchase and stock control from receipts. Made for the phone, also usable on a computer. The app is in Portuguese.
 
-**Open it on your phone or computer:** https://f-notas.pages.dev
-
 ## What it does
 
 - Photograph a receipt and AI separates store, date, total and items.
@@ -27,7 +25,7 @@ The key stays in your account: it works on the phone and on the computer.
 
 ## Apps
 
-On every change to the app, GitHub Actions builds Android (APK), Windows (installer) and iPhone (unsigned IPA) and publishes them in [Releases](../../releases/latest).
+This repository publishes no ready-made installers: they would be tied to the author's database. In [your own copy](docs/own-copy.md), GitHub Actions builds Android (APK), Windows (installer) and iPhone (unsigned IPA) with your accounts.
 
 ## Status
 
