@@ -6,12 +6,14 @@ on:
     paths: ['novo/**', 'capacitor.config.json', 'electron-builder.json', 'package-lock.json', '.github/workflows/apk.yml']
 permissions:
   contents: read
+# Só monta em quem criar a variável PUBLICAR_INSTALADORES com o valor sim.
 # Cada cópia monta com o próprio banco (Settings > Secrets and variables > Actions > Variables).
 env:
   VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
   VITE_SUPABASE_KEY: ${{ vars.SUPABASE_KEY }}
 jobs:
   apk:
+    if: vars.PUBLICAR_INSTALADORES == 'sim'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +32,7 @@ jobs:
           path: novo/android/app/build/outputs/apk/debug/app-debug.apk
 
   windows:
+    if: vars.PUBLICAR_INSTALADORES == 'sim'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,6 +47,7 @@ jobs:
           path: saida/F-NOTAS-instalar.exe
 
   iphone:
+    if: vars.PUBLICAR_INSTALADORES == 'sim'
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4

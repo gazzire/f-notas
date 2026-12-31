@@ -11,4 +11,5 @@ Cada cópia usa as contas do próprio dono: o seu GitHub, o seu Supabase, o seu 
 5. Na sua cópia do GitHub, em **Settings → Secrets and variables → Actions → Variables**: `SUPABASE_URL` e `SUPABASE_KEY` (a chave publicável).
 6. No [Cloudflare Pages](https://pages.cloudflare.com), ligue a sua cópia: comando `npm run build:web`, pasta `novo/dist`, variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_KEY`.
 7. Ponha o seu nome e contato em `novo/public/privacidade`, `novo/public/termos` e `novo/comum.tsx`.
-8. Entre primeiro: a primeira pessoa vira dona do restaurante. As outras só entram por convite.
+8. Quer os instaladores (Android, Windows e iPhone)? Na sua cópia do GitHub, crie a variável `PUBLICAR_INSTALADORES` com o valor `sim` e rode **Actions > Montar os apps > Run workflow**.
+9. Entre primeiro: a primeira pessoa vira dona do restaurante. As outras só entram por convite.

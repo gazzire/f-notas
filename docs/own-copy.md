@@ -11,4 +11,5 @@ Each copy uses its owner's accounts: your GitHub, your Supabase, your Cloudflare
 5. In your GitHub copy, **Settings → Secrets and variables → Actions → Variables**: `SUPABASE_URL` and `SUPABASE_KEY` (the publishable key).
 6. At [Cloudflare Pages](https://pages.cloudflare.com), connect your copy: build command `npm run build:web`, output `novo/dist`, variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
 7. Put your name and contact in `novo/public/privacidade`, `novo/public/termos` and `novo/comum.tsx`.
-8. Sign in first: the first person owns the restaurant. Everyone else gets in only by invitation.
+8. Want the installers (Android, Windows and iPhone)? In your GitHub copy, create the variable `PUBLICAR_INSTALADORES` with the value `sim` and run **Actions > Montar os apps > Run workflow**.
+9. Sign in first: the first person owns the restaurant. Everyone else gets in only by invitation.
