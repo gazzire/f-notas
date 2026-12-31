@@ -29,6 +29,7 @@
     "@types/react-dom": "^19.3.0",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "jsqr": "^1.4.0",
     "typescript": "^7.0.2"
   }
 }
