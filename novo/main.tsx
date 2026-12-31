@@ -21,10 +21,19 @@ type Tela = 'nota' | 'conferir' | 'contar' | 'comprar' | 'estoque' | 'mais' | 'i
 // Permissão que cada tela pede. Sem entrada aqui, todos veem. O banco aplica as mesmas regras.
 const PEDE: Partial<Record<Tela, Permissao>> = { conferir: 'conferir', ia: 'conferir', contar: 'contar', comprar: 'comprar', estoque: 'estoque' };
 
+// Produto que veio no QR de uma etiqueta. Sai do endereço para não repetir ao recarregar.
+const parametros = new URLSearchParams(location.search);
+const LIDO = parametros.get('contar') ?? undefined;
+if (LIDO) {
+  parametros.delete('contar');
+  history.replaceState(null, '', location.pathname + (parametros.size ? `?${parametros}` : '') + location.hash);
+}
+
 function App() {
   const [notas, setNotas] = useState<Nota[]>([]);
   const [dados, setDados] = useState<Linha[]>([]);
-  const [tela, setTela] = useState<Tela>('nota');
+  const [tela, setTela] = useState<Tela>(() => (LIDO && permissoesGuardadas().includes('contar') ? 'contar' : 'nota'));
+  const [pedido, setPedido] = useState(LIDO);
   const [aviso, setAviso] = useState('');
   const [email, setEmail] = useState<string>();
   const [nuvem, setNuvem] = useState('');
@@ -216,7 +225,7 @@ function App() {
         ? <Conferir key={fila[0].id} nota={fila[0]} faltam={fila.length} produtos={produtos} apelidos={apelidos} aoSalvar={conferir} aoApagar={() => excluir(fila[0])} />
         : <p className="dica">Nada pendente. Mesa limpa! 🎉</p>)}
 
-      {tela === 'contar' && pode('contar') && <Contar produtos={produtos} movs={movs} aoRegistrar={registrar} />}
+      {tela === 'contar' && pode('contar') && <Contar produtos={produtos} movs={movs} pedido={pedido} aoAtender={() => setPedido(undefined)} aoRegistrar={registrar} />}
       {tela === 'comprar' && pode('comprar') && <Comprar lista={lista} aoMudar={(l) => guardar('lista', l)} aoEncerrar={encerrar} />}
       {tela === 'estoque' && pode('estoque') && <Estoque produtos={produtos} movs={movs} apelidos={apelidos} podeEditar={confere} aoSalvar={(x) => guardar('produtos', [x])} />}
 
