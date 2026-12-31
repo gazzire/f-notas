@@ -2,5 +2,6 @@
 {
   "name": "f-notas",
   "compatibility_date": "2026-09-01",
-  "assets": { "directory": "./novo/dist" }
+  "assets": { "directory": "./novo/dist" },
+  "previews": {}
 }
