@@ -1,11 +1,13 @@
 import { Capacitor } from '@capacitor/core';
 import { useState } from 'react';
+import { Etiquetas } from './Etiquetas';
 import { emTexto, numero, qtd, reais, UNIDADES } from './comum';
 import { alta, embalagemDe, gastoSemanal, saldo, sugestao, ultimaCompra, type Apelido, type Movimento, type Produto } from './estoque';
 
 export function Estoque({ produtos, movs, apelidos, podeEditar, aoSalvar }: { produtos: Produto[]; movs: Movimento[]; apelidos: Apelido[]; podeEditar: boolean; aoSalvar: (p: Produto) => void }) {
   const [nome, setNome] = useState('');
   const [unidade, setUnidade] = useState('un');
+  const [etiquetas, setEtiquetas] = useState(false);
   const linhas = [...produtos].sort((a, b) => a.nome.localeCompare(b.nome)).map((p) => ({
     p, saldo: saldo(movs, p.id), gasto: gastoSemanal(movs, p.id), comprar: sugestao(p, movs, embalagemDe(apelidos, p.id)),
     preco: ultimaCompra(movs, p.id)?.preco, alta: alta(movs, p.id),
@@ -22,6 +24,11 @@ export function Estoque({ produtos, movs, apelidos, podeEditar, aoSalvar }: { pr
     a.click();
     URL.revokeObjectURL(a.href);
   }
+
+  // No app instalado o endereço é interno: o QR não abriria na câmera de outro aparelho.
+  const naWeb = !Capacitor.isNativePlatform() && location.protocol.startsWith('http');
+
+  if (etiquetas) return <Etiquetas produtos={linhas.map((l) => l.p)} aoFechar={() => setEtiquetas(false)} />;
 
   return (
     <div>
@@ -46,6 +53,7 @@ export function Estoque({ produtos, movs, apelidos, podeEditar, aoSalvar }: { pr
         <select aria-label="Unidade" value={unidade} onChange={(e) => setUnidade(e.target.value)}>{UNIDADES.map((u) => <option key={u}>{u}</option>)}</select>
         <button>Cadastrar</button>
       </form>}
+      {linhas.length > 0 && naWeb && <button className="fraco" onClick={() => setEtiquetas(true)}>Etiquetas com QR Code</button>}
       {linhas.length > 0 && !Capacitor.isNativePlatform() && <button className="fraco" onClick={baixar}>Baixar planilha (Excel)</button>}
     </div>
   );

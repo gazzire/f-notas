@@ -56,3 +56,14 @@ button.conta img { position: absolute; inset: 0; width: 100%; height: 100%; max-
 .usuarios summary { cursor: pointer; padding: 6px 0; }
 .permissoes .marcar { display: flex; margin: 6px 0; font-weight: 400; }
 .permissoes .marcar input { width: 24px; height: 24px; margin: 0; padding: 0; }
+.etiquetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 12px; }
+.etiquetas figure { margin: 0; padding: 8px; background: #fff; border: 1px dashed #9aa79e; text-align: center; break-inside: avoid; }
+.etiquetas svg { width: 100%; height: auto; }
+.etiquetas figcaption { font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+.etiquetas small { display: block; font-weight: 400; }
+@media print {
+  header, nav, .aviso, .sem-papel { display: none !important; }
+  body { background: #fff; }
+  main, main.larga { max-width: none; padding: 0; }
+  .etiquetas { grid-template-columns: repeat(4, 1fr); margin: 0; }
+}
