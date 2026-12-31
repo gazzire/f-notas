@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --config novo/vite.config.ts",
     "build:web": "vite build --config novo/vite.config.ts",
-    "test": "tsx --test novo/estoque.test.ts",
+    "test": "tsx --test novo/estoque.test.ts novo/apagarConta.test.ts novo/copia.test.ts",
     "lint": "tsc --noEmit"
   },
   "dependencies": {

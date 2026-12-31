@@ -13,6 +13,10 @@ Restaurant purchase and stock control from receipts. Made for the phone, also us
 - Invite your team and choose what each person may do.
 - Step-by-step guide and achievements.
 
+## Get your own
+
+Each person runs their own copy, with their own accounts: [step by step](docs/own-copy.md).
+
 ## Getting started
 
 1. Sign in with your Google account.

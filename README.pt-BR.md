@@ -13,6 +13,10 @@ Controle de compras e estoque de restaurante a partir das notas. Feito para o ce
 - Equipe por convite, com permissões marcadas por pessoa.
 - Guia passo a passo e conquistas.
 
+## Tenha o seu
+
+Cada um roda a própria cópia, com as próprias contas: [passo a passo](docs/cada-um-o-seu.md).
+
 ## Como começar
 
 1. Entre com a sua conta do Google.

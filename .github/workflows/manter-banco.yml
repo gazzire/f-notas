@@ -1,7 +1,8 @@
 name: Manter o banco ativo
 
 # O plano grátis do Supabase pausa o projeto após 7 dias sem uso.
-# Este chamado diário evita a pausa. A chave abaixo é a publicável (a mesma do app).
+# Este chamado diário evita a pausa, só no banco de quem é dono da cópia
+# (variáveis SUPABASE_URL e SUPABASE_KEY). Sem elas, não faz nada.
 
 on:
   schedule:
@@ -12,12 +13,16 @@ permissions: {}
 
 jobs:
   ping:
+    if: vars.SUPABASE_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Chamar o banco
+        env:
+          URL: ${{ vars.SUPABASE_URL }}
+          CHAVE: ${{ vars.SUPABASE_KEY }}
         run: |
           curl --fail-with-body --retry 3 --retry-all-errors -sS -X POST \
-            https://llwbetamkmbqxehxfirf.supabase.co/rest/v1/rpc/ping \
-            -H "apikey: sb_publishable_Gghnaq7ZB6QQWtRyfAPr1g_XnmBYaA9" \
+            "$URL/rest/v1/rpc/ping" \
+            -H "apikey: $CHAVE" \
             -H "Content-Type: application/json" -d '{}'
